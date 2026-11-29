@@ -1,5 +1,6 @@
 package com.draft.helper
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,9 +9,8 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 
-class OverlayPermissionActivity : AppCompatActivity() {
+class OverlayPermissionActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -19,7 +19,7 @@ class OverlayPermissionActivity : AppCompatActivity() {
             setPadding(50, 50, 50, 50)
         }
 
-        val text = TextView(this).apply {
+        val textView = TextView(this).apply {
             text = "Для работы виджета нужно разрешение 'Поверх других приложений'. Пожалуйста, включите его в настройках."
             textSize = 18f
         }
@@ -34,7 +34,7 @@ class OverlayPermissionActivity : AppCompatActivity() {
             }
         }
 
-        layout.addView(text)
+        layout.addView(textView)
         layout.addView(btn)
         setContentView(layout)
     }
@@ -42,7 +42,7 @@ class OverlayPermissionActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 123) {
-            finish() // Закрываем активити и возвращаемся в Main
+            finish()
         }
     }
 }
