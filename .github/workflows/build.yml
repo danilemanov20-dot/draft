@@ -48,8 +48,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 9
-              versionName = "0.6.0"
+              versionCode = 10
+              versionName = "0.6.1"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -257,7 +257,10 @@ jobs:
               }
               fun fetch(playerTag: String, key: String, proxy: Boolean): String {
                   val normalized = tag(playerTag)
-                  require(key.isNotBlank()) { "Введи ключ API" }
+                  val token = key.trim().replace(Regex("\\s+"), "")
+                  require(token.matches(Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"))) {
+                      "Ключ скопирован не полностью или содержит лишние символы. Скопируй именно токен целиком."
+                  }
                   val host = if (proxy) "bsproxy.royaleapi.dev" else "api.brawlstars.com"
                   val conn = URL("https://$host/v1/players/%23${normalized.drop(1)}").openConnection() as HttpsURLConnection
                   try {
@@ -265,15 +268,32 @@ jobs:
                       conn.instanceFollowRedirects = false
                       conn.connectTimeout = 12000
                       conn.readTimeout = 15000
-                      conn.setRequestProperty("Authorization", "Bearer ${key.trim()}")
+                      conn.setRequestProperty("Authorization", "Bearer $token")
                       conn.setRequestProperty("Accept", "application/json")
                       val status = conn.responseCode
-                      if(status != 200) error(when(status) {
-                          401,403 -> "HTTP $status: проверь ключ API и разрешённый IP"
-                          404 -> "HTTP 404: игрок не найден"
-                          429 -> "HTTP 429: слишком много запросов"
-                          else -> "HTTP $status: сервис временно недоступен"
-                      })
+                      if(status != 200) {
+                          val raw = runCatching { conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { r ->
+                              val chars = CharArray(4096)
+                              val n = r.read(chars)
+                              if(n > 0) String(chars, 0, n) else ""
+                          } ?: "" }.getOrDefault("")
+                          val json = runCatching { JSONObject(raw) }.getOrNull()
+                          val reason = json?.optString("reason", "") ?: ""
+                          val msg = json?.optString("message", "") ?: ""
+                          val combined = (reason + " " + msg + " " + raw).lowercase(Locale.ROOT)
+                          val detail = when {
+                              combined.contains("invalidip") || combined.contains("invalid ip") || combined.contains("ip address") || combined.contains("ip not allowed") -> "IP отклонён сервером"
+                              combined.contains("invalid authorization") || combined.contains("invalid token") || combined.contains("invalid key") -> "Сервер отклонил токен"
+                              combined.contains("missing authorization") || combined.contains("missing token") -> "Сервер не получил токен"
+                              combined.contains("expired") -> "Срок действия токена истёк"
+                              combined.contains("cloudflare") || combined.contains("<html") || combined.contains("<!doctype html") -> "Получена HTML-страница вместо ответа API (возможна блокировка прокси)"
+                              reason.equals("accessDenied", true) -> "API: accessDenied, точная причина не указана"
+                              status == 404 -> "Игрок не найден"
+                              status == 429 -> "Слишком много запросов"
+                              else -> "Сервер не сообщил распознаваемую причину"
+                          }
+                          error("HTTP $status | $host\n$detail")
+                      }
                       val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                       check(parse(body).tag == normalized) { "API вернул другой профиль" }
                       return body
@@ -306,7 +326,7 @@ jobs:
                   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
                   val scroll=ScrollView(this).apply { addView(root) }
                   fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
-                  root.addView(TextView(this).apply { text="Draft Helper v0.6.0"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Draft Helper v0.6.1"; textSize=24f })
                   root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
                   button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
                   button("2. Захват экрана для теста OCR") {
