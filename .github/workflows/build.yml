@@ -17,22 +17,30 @@ jobs:
       - name: Generate project
         run: |
           mkdir -p app/src/main/java/com/draft/helper
+          mkdir -p app/src/main/assets/tessdata
+
+          curl -fL --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata -o app/src/main/assets/tessdata/rus.traineddata
+
           cat > settings.gradle.kts <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           rootProject.name = "DraftHelper"
           include(":app")
           EOF
+
           cat > build.gradle.kts <<'EOF'
           plugins {
             id("com.android.application") version "8.5.2" apply false
             id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
           EOF
+
           cat > gradle.properties <<'EOF'
           android.useAndroidX=true
+          android.enableJetifier=true
           org.gradle.jvmargs=-Xmx2g
           EOF
+
           cat > app/build.gradle.kts <<'EOF'
           plugins {
             id("com.android.application")
@@ -45,8 +53,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 3
-              versionName = "0.3"
+              versionCode = 4
+              versionName = "0.4"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -54,7 +62,11 @@ jobs:
             }
             kotlinOptions { jvmTarget = "17" }
           }
+          dependencies {
+            implementation("com.rmtheis:tess-two:9.1.0")
+          }
           EOF
+
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
@@ -75,6 +87,7 @@ jobs:
             </application>
           </manifest>
           EOF
+
           cat > app/src/main/java/com/draft/helper/MainActivity.kt <<'EOF'
           package com.draft.helper
 
@@ -99,7 +112,7 @@ jobs:
               root.setPadding(48, 200, 48, 48)
 
               val t = TextView(this)
-              t.text = "Draft Helper v0.3"
+              t.text = "Draft Helper v0.4"
               t.textSize = 22f
 
               val b1 = Button(this)
@@ -112,7 +125,7 @@ jobs:
               }
 
               val b2 = Button(this)
-              b2.text = "2. Запустить захват экрана"
+              b2.text = "2. Запустить распознавание"
               b2.setOnClickListener {
                 if (!Settings.canDrawOverlays(this)) {
                   Toast.makeText(this, "Сначала дай разрешение", Toast.LENGTH_LONG).show()
@@ -151,6 +164,7 @@ jobs:
             }
           }
           EOF
+
           cat > app/src/main/java/com/draft/helper/OverlayService.kt <<'EOF'
           package com.draft.helper
 
@@ -160,6 +174,7 @@ jobs:
           import android.app.Service
           import android.content.Intent
           import android.content.pm.ServiceInfo
+          import android.graphics.Bitmap
           import android.graphics.Color
           import android.graphics.PixelFormat
           import android.hardware.display.DisplayManager
@@ -180,6 +195,11 @@ jobs:
           import android.widget.LinearLayout
           import android.widget.TextView
           import android.widget.Toast
+          import com.googlecode.tesseract.android.TessBaseAPI
+          import java.io.File
+          import java.util.Locale
+          import java.util.concurrent.Executors
+          import java.util.concurrent.atomic.AtomicBoolean
 
           class OverlayService : Service() {
 
@@ -189,7 +209,15 @@ jobs:
             private var projection: MediaProjection? = null
             private var display: VirtualDisplay? = null
             private var reader: ImageReader? = null
+
             private val handler = Handler(Looper.getMainLooper())
+            private val worker = Executors.newSingleThreadExecutor()
+            private val busy = AtomicBoolean(false)
+
+            @Volatile private var ready = false
+            @Volatile private var destroyed = false
+
+            private var tess: TessBaseAPI? = null
             private var frames = 0
             private var lastFrame = 0L
             private var captureWidth = 0
@@ -234,64 +262,244 @@ jobs:
 
               try {
                 showOverlay()
+                initOcr()
+
                 val manager = getSystemService(MediaProjectionManager::class.java)
                 projection = manager.getMediaProjection(
                   intent?.getIntExtra("resultCode", 0) ?: 0,
                   data
                 )
+
                 projection?.registerCallback(callback, handler)
                 startCapture()
+
               } catch (e: Exception) {
-                Toast.makeText(this, "Ошибка захвата: " + e.message, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Ошибка: " + e.message, Toast.LENGTH_LONG).show()
                 stopSelf()
               }
 
               return START_NOT_STICKY
             }
 
+            private fun initOcr() {
+              worker.execute {
+                try {
+                  val dir = File(filesDir, "tessdata")
+                  dir.mkdirs()
+
+                  val model = File(dir, "rus.traineddata")
+
+                  if (!model.exists()) {
+                    assets.open("tessdata/rus.traineddata").use { input ->
+                      model.outputStream().use { output ->
+                        input.copyTo(output)
+                      }
+                    }
+                  }
+
+                  val api = TessBaseAPI()
+                  tess = api
+
+                  check(api.init(
+                    filesDir.absolutePath,
+                    "rus",
+                    TessBaseAPI.OEM_LSTM_ONLY
+                  )) { "Не удалось загрузить русский язык" }
+
+                  api.setPageSegMode(
+                    TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT
+                  )
+
+                  ready = true
+
+                  handler.post {
+                    if (!destroyed) {
+                      label?.text = "OCR готов. Жду экран..."
+                    }
+                  }
+
+                } catch (e: Throwable) {
+                  handler.post {
+                    if (!destroyed) {
+                      label?.text = "Ошибка OCR: ${e.message}"
+                    }
+                  }
+                }
+              }
+            }
+
             private fun startFg() {
               val nm = getSystemService(NotificationManager::class.java)
+
               nm.createNotificationChannel(
-                NotificationChannel("draft", "Draft Helper", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(
+                  "draft",
+                  "Draft Helper",
+                  NotificationManager.IMPORTANCE_LOW
+                )
               )
 
               val n = Notification.Builder(this, "draft")
                 .setContentTitle("Draft Helper работает")
-                .setContentText("Захват экрана включён")
+                .setContentText("Локальное распознавание экрана")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setOngoing(true)
                 .build()
 
               if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                startForeground(
+                  1,
+                  n,
+                  ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
               } else {
                 startForeground(1, n)
               }
             }
 
             private fun makeReader(width: Int, height: Int): ImageReader {
-              val r = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+              val r = ImageReader.newInstance(
+                width,
+                height,
+                PixelFormat.RGBA_8888,
+                2
+              )
 
               r.setOnImageAvailableListener({ source ->
                 try {
                   val image = source.acquireLatestImage()
+
                   if (image != null) {
                     try {
                       val now = SystemClock.elapsedRealtime()
-                      if (now - lastFrame >= 1000L) {
+
+                      if (ready && !destroyed &&
+                          now - lastFrame >= 1000L &&
+                          busy.compareAndSet(false, true)) {
+
                         lastFrame = now
-                        frames++
-                        label?.text = "Кадры: $frames | ${image.width}x${image.height}"
+
+                        try {
+                          val plane = image.planes[0]
+                          val paddedWidth = plane.rowStride / plane.pixelStride
+
+                          val raw = Bitmap.createBitmap(
+                            paddedWidth,
+                            image.height,
+                            Bitmap.Config.ARGB_8888
+                          )
+
+                          try {
+                            plane.buffer.rewind()
+                            raw.copyPixelsFromBuffer(plane.buffer)
+
+                            val crop = Bitmap.createBitmap(
+                              raw,
+                              0,
+                              0,
+                              image.width,
+                              (image.height * 0.45f).toInt().coerceAtLeast(1)
+                            )
+
+                            frames++
+                            val frameNumber = frames
+
+                            try {
+                              worker.execute {
+                                recognize(crop, frameNumber)
+                              }
+                            } catch (e: Exception) {
+                              crop.recycle()
+                              busy.set(false)
+                            }
+
+                          } finally {
+                            raw.recycle()
+                          }
+
+                        } catch (e: Exception) {
+                          busy.set(false)
+                        }
                       }
+
                     } finally {
                       image.close()
                     }
                   }
-                } catch (e: IllegalStateException) {
+
+                } catch (e: Exception) {
                 }
+
               }, handler)
 
               return r
+            }
+
+            private fun recognize(bitmap: Bitmap, frameNumber: Int) {
+              val started = SystemClock.elapsedRealtime()
+
+              try {
+                if (destroyed) return
+
+                val api = tess ?: return
+                api.setImage(bitmap)
+
+                val result = api.utF8Text ?: ""
+
+                val normalized = result
+                  .uppercase(Locale.ROOT)
+                  .replace(Regex("\\s+"), " ")
+                  .trim()
+
+                val phase = when {
+                  normalized.contains("ПОРА ВЫБИРАТЬ") -> "ВЫБОР"
+                  normalized.contains("ВЫБИРАЙ") -> "ВЫБОР?"
+                  normalized.contains("БАН") -> "БАН?"
+                  normalized.contains("ЗАПРЕТ") -> "БАН?"
+                  else -> "Ожидание"
+                }
+
+                val modes = listOf(
+                  "ЗАХВАТ КРИСТАЛЛОВ",
+                  "БРОУЛБОЛ",
+                  "ГОРЯЧАЯ ЗОНА",
+                  "НОКАУТ",
+                  "ОГРАБЛЕНИЕ",
+                  "НАГРАДА ЗА ПОИМКУ",
+                  "ЗАЧИСТКА"
+                )
+
+                val mode = modes.firstOrNull {
+                  normalized.contains(it)
+                } ?: "Не найден"
+
+                val elapsed = SystemClock.elapsedRealtime() - started
+
+                val preview = normalized
+                  .take(140)
+                  .ifBlank { "Текст не найден" }
+
+                handler.post {
+                  if (!destroyed) {
+                    label?.text =
+                      "OCR #$frameNumber | ${elapsed}мс\n" +
+                      "Фаза: $phase\n" +
+                      "Режим: $mode\n" +
+                      "Текст: $preview"
+                  }
+                }
+
+              } catch (e: Throwable) {
+                handler.post {
+                  if (!destroyed) {
+                    label?.text = "Ошибка OCR: ${e.message}"
+                  }
+                }
+
+              } finally {
+                bitmap.recycle()
+                busy.set(false)
+              }
             }
 
             private fun startCapture() {
@@ -325,29 +533,33 @@ jobs:
               val vd = display ?: return
               val oldReader = reader
               val newReader = makeReader(width, height)
+
               vd.setSurface(null)
               vd.resize(width, height, densityDpi)
               vd.setSurface(newReader.surface)
+
               reader = newReader
               captureWidth = width
               captureHeight = height
+
               oldReader?.close()
             }
 
             private fun showOverlay() {
               val d = resources.displayMetrics.density
-              val pad = (12 * d).toInt()
+              val pad = (10 * d).toInt()
 
               val row = LinearLayout(this)
               row.orientation = LinearLayout.HORIZONTAL
               row.gravity = Gravity.CENTER_VERTICAL
-              row.setBackgroundColor(Color.argb(220, 20, 16, 40))
-              row.setPadding(pad, pad / 2, pad, pad / 2)
+              row.setBackgroundColor(Color.argb(230, 20, 16, 40))
+              row.setPadding(pad, pad, pad, pad)
 
               val tv = TextView(this)
-              tv.text = "Захват: жду..."
+              tv.text = "Загрузка OCR..."
               tv.setTextColor(Color.WHITE)
-              tv.textSize = 18f
+              tv.textSize = 14f
+              tv.maxWidth = (280 * d).toInt()
               label = tv
 
               val x = TextView(this)
@@ -368,8 +580,8 @@ jobs:
                 PixelFormat.TRANSLUCENT
               )
 
-              lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-              lp.y = (40 * d).toInt()
+              lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+              lp.y = (30 * d).toInt()
 
               var startX = 0
               var startY = 0
@@ -387,7 +599,7 @@ jobs:
                   }
                   MotionEvent.ACTION_MOVE -> {
                     lp.x = startX + (e.rawX - touchX).toInt()
-                    lp.y = startY + (e.rawY - touchY).toInt()
+                    lp.y = startY - (e.rawY - touchY).toInt()
                     wm?.updateViewLayout(row, lp)
                     true
                   }
@@ -402,6 +614,9 @@ jobs:
             }
 
             override fun onDestroy() {
+              destroyed = true
+              ready = false
+
               handler.removeCallbacksAndMessages(null)
 
               try { display?.release() } catch (e: Exception) {}
@@ -414,7 +629,15 @@ jobs:
                 projection?.unregisterCallback(callback)
                 projection?.stop()
               } catch (e: Exception) {}
+
               projection = null
+
+              worker.execute {
+                try { tess?.end() } catch (e: Throwable) {}
+                tess = null
+              }
+
+              worker.shutdown()
 
               try {
                 overlay?.let { wm?.removeView(it) }
@@ -422,13 +645,16 @@ jobs:
 
               overlay = null
               label = null
+
               stopForeground(STOP_FOREGROUND_REMOVE)
               super.onDestroy()
             }
           }
           EOF
+
       - name: Build
         run: gradle assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: DraftHelper-apk
