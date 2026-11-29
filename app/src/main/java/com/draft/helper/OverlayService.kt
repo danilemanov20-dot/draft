@@ -27,7 +27,6 @@ class OverlayService : Service() {
         
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
-        // Создаем текстовый кружок
         floatingView = TextView(this).apply {
             text = "DH"
             textSize = 18f
@@ -82,7 +81,6 @@ class OverlayService : Service() {
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        // Если это был клик, а не перетаскивание
                         if (Math.abs(event.rawX - initialTouchX) < 10 && Math.abs(event.rawY - initialTouchY) < 10) {
                             val intent = Intent(this@OverlayService, MainActivity::class.java)
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
