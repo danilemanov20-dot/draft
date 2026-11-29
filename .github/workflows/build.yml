@@ -14,6 +14,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Restore debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: draft-debug-signing-v1
       - name: Generate project
         run: |
           set -euo pipefail
@@ -24,7 +29,7 @@ jobs:
           import json, urllib.request, concurrent.futures, pathlib
           out = pathlib.Path('app/src/main/assets/portraits')
           def get(url):
-              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/0.7'})
+              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/0.8'})
               with urllib.request.urlopen(req, timeout=8) as r:
                   return r.read(8 * 1024 * 1024)
           try:
@@ -34,14 +39,16 @@ jobs:
               print('Portrait catalog unavailable:', type(e).__name__)
               entries = []
           def download(e):
-              try:
-                  raw = get('https://cdn.brawlify.com/brawlers/borderless/%d.png' % e['id'])
-                  if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
-                      return None
-                  (out / ('%d.png' % e['id'])).write_bytes(raw)
-                  return e
-              except Exception:
-                  return None
+              variants = []
+              for kind in ('borderless', 'emoji', 'portraits'):
+                  try:
+                      raw = get('https://cdn.brawlify.com/brawlers/%s/%d.png' % (kind, e['id']))
+                      if raw.startswith(b'\x89PNG\r\n\x1a\n'):
+                          (out / ('%d_%s.png' % (e['id'], kind))).write_bytes(raw)
+                          variants.append(kind)
+                  except Exception:
+                      pass
+              return dict(e, variants=variants) if variants else None
           with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
               ready = [e for e in ex.map(download, entries) if e]
           (out / 'catalog.json').write_text(json.dumps(ready, ensure_ascii=False), encoding='utf-8')
@@ -76,8 +83,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 11
-              versionName = "0.7.0"
+              versionCode = 12
+              versionName = "0.8.0"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -151,7 +158,7 @@ jobs:
                   }
                   val own = when {
                       p.contains("ТВОЯОЧЕРЕДЬ") && phase in listOf(Phase.BAN, Phase.PICK) -> true
-                      p.contains("ОЧЕРЕДЬПРОТИВНИКА") || p.contains("ОЧЕРЕДЬСОЮЗНИКА") -> false
+                      p.contains("ОЧЕРЕДЬПРОТИВНИКА") || p.contains("ОЧЕРЕДЬСОЮЗНИКА") || p.contains("ПРОТИВНИКВЫБИРАЕТ") || p.contains("СОЮЗНИКВЫБИРАЕТ") -> false
                       else -> null
                   }
                   val timer = Regex("^\\s*(\\d{1,2})\\s*[сcСC.]?\\s*\\.?\\s*$").matchEntire(timerText.trim().replace(Regex("^[ОOоo](?=\\s*[сcСC.]?\\s*\\.?\\s*$)"), "0"))?.groupValues?.get(1)?.toIntOrNull()
@@ -181,7 +188,13 @@ jobs:
           object Prefs {
               const val DEFAULT_MAPS = "ЗАХВАТ КРИСТАЛЛОВ|Подрыв"
               fun get(c: Context) = c.getSharedPreferences("draft_training",Context.MODE_PRIVATE)
-              fun roster(c: Context): Roster { val p=get(c); return Roster(DraftRules.roster(p.getString("permanent", "") ?: ""),DraftRules.roster(p.getString("seasonal", "") ?: "")) }
+              fun roster(c: Context): Roster {
+                  val p=get(c)
+                  val cached=p.getString("profile_json",null)?.let { runCatching { PlayerApi.parse(it) }.getOrNull() }
+                  val permanent=if(cached!=null) cached.maxPower.map { it.name.uppercase(java.util.Locale.ROOT) }.toSet()
+                      else DraftRules.roster(p.getString("permanent", "") ?: "")
+                  return Roster(permanent,DraftRules.roster(p.getString("seasonal", "") ?: ""))
+              }
               fun maps(c: Context) = DraftRules.mapCatalog(get(c).getString("maps",DEFAULT_MAPS) ?: DEFAULT_MAPS)
               fun type(c: Context): DraftType = runCatching { DraftType.valueOf(get(c).getString("type","UNKNOWN") ?: "UNKNOWN") }.getOrDefault(DraftType.UNKNOWN)
               fun diagnostic(c: Context, s: DraftState, o: Observation): String = if (!get(c).getBoolean("diag",false)) "" else
@@ -350,7 +363,7 @@ jobs:
                       total += (dr+dg+db)/765.0
                       n++
                   }
-                  return if(n < a.size*.60) 1.0 else total/n
+                  return if(n < a.size*.32) 1.0 else total/n + (1.0-n.toDouble()/a.size)*.06
               }
               fun ranked(query: List<IntArray>, refs: Map<Long,List<IntArray>>): List<PortraitScore> = refs.mapNotNull { (id, samples) ->
                   if(query.isEmpty() || samples.isEmpty()) null else PortraitScore(id,query.minOf { a -> samples.minOf { b -> distance(a,b) } })
@@ -359,7 +372,7 @@ jobs:
                   // Conservative initial thresholds, must be calibrated on game screenshots.
                   val a=scores.firstOrNull() ?: return null
                   val b=scores.getOrNull(1) ?: return null
-                  return a.id.takeIf { a.distance <= .135 && b.distance-a.distance >= .035 }
+                  return a.id.takeIf { a.distance <= .20 && b.distance-a.distance >= .035 }
               }
               fun eligible(roster: Set<String>, bans: Set<String>, picks: Set<String>, sequential: Boolean): Set<String> =
                   roster - bans - (if(sequential) picks else emptySet())
@@ -381,7 +394,7 @@ jobs:
 
           data class PortraitEntry(val id: Long, val name: String)
           data class PortraitArea(val label: String, val ban: Boolean, val x1: Float, val y1: Float, val x2: Float, val y2: Float)
-          data class PortraitResult(val area: PortraitArea, val thumbnail: Bitmap, val scores: List<PortraitScore>, val candidate: Long?)
+          data class PortraitResult(val area: PortraitArea, val thumbnail: Bitmap, val scores: List<PortraitScore>, val candidate: Long?, val hidden: Boolean, val marker: Boolean, val highlight: Boolean)
           class PortraitLab(private val context: Context) {
               companion object {
                   // Test layout calibrated against the two 1536x681 screenshots. Different HUDs require new calibration.
@@ -408,7 +421,7 @@ jobs:
                   (0 until a.length()).map { i -> a.getJSONObject(i).let { PortraitEntry(it.getLong("id"),it.getString("name").uppercase(Locale.ROOT)) } }
               }.getOrDefault(emptyList())
               private val byId = entries.associateBy { it.id }
-              private fun signature(b: Bitmap, inset: Float, darken: Float): IntArray {
+              private fun signature(b: Bitmap, inset: Float, darken: Float, mask: Boolean = false): IntArray {
                   val out=IntArray(24*24)
                   val left=(b.width*inset).toInt().coerceIn(0,b.width-1)
                   val top=(b.height*inset).toInt().coerceIn(0,b.height-1)
@@ -418,31 +431,73 @@ jobs:
                   try {
                       scaled.getPixels(out,0,24,0,0,24,24)
                       if(darken != 1f) for(i in out.indices) { val c=out[i]; out[i]=Color.argb(Color.alpha(c),(Color.red(c)*darken).toInt(),(Color.green(c)*darken).toInt(),(Color.blue(c)*darken).toInt()) }
+                      if(mask) for(i in out.indices) { val x=i%24; val y=i/24; if(x>=15 && y>=14) out[i]=0 }
                       return out
                   } finally { if(scaled!==crop && scaled!==b) scaled.recycle(); if(crop!==b) crop.recycle() }
               }
-              private fun references(): Map<Long,List<IntArray>> = entries.mapNotNull { e ->
-                  val b=runCatching { context.assets.open("portraits/${e.id}.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return@mapNotNull null
-                  try { e.id to listOf(signature(b,0f,1f),signature(b,.10f,1f),signature(b,.18f,1f),signature(b,.10f,.65f)) } finally { b.recycle() }
+              private fun trimAlpha(b: Bitmap): Bitmap {
+                  val pixels=IntArray(b.width*b.height)
+                  b.getPixels(pixels,0,b.width,0,0,b.width,b.height)
+                  var l=b.width; var r=-1; var t=b.height; var bottom=-1
+                  for(i in pixels.indices) if(Color.alpha(pixels[i])>=128) {
+                      val x=i%b.width; val y=i/b.width
+                      l=minOf(l,x); r=maxOf(r,x); t=minOf(t,y); bottom=maxOf(bottom,y)
+                  }
+                  return if(r>=l && bottom>=t) Bitmap.createBitmap(b,l,t,r-l+1,bottom-t+1) else b
+              }
+              private fun references(ban: Boolean): Map<Long,List<IntArray>> = entries.mapNotNull { e ->
+                  val samples=mutableListOf<IntArray>()
+                  val kinds=if(ban) listOf("emoji","borderless") else listOf("portraits","borderless")
+                  for(kind in kinds) {
+                      val b=runCatching { context.assets.open("portraits/${e.id}_$kind.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: continue
+                      val trimmed=trimAlpha(b)
+                      try {
+                          for(inset in listOf(0f,.10f,.20f,.30f)) {
+                              samples.add(signature(trimmed,inset,1f,ban))
+                              if(!ban) samples.add(signature(trimmed,inset,.70f))
+                          }
+                      } finally { if(trimmed!==b) trimmed.recycle(); b.recycle() }
+                  }
+                  if(samples.isEmpty()) null else e.id to samples
               }.toMap()
+              private fun fraction(b: Bitmap, x1: Float,y1: Float,x2: Float,y2: Float, test: (Int)->Boolean): Double {
+                  val l=(b.width*x1).toInt().coerceIn(0,b.width-1); val t=(b.height*y1).toInt().coerceIn(0,b.height-1)
+                  val r=(b.width*x2).toInt().coerceIn(l+1,b.width); val d=(b.height*y2).toInt().coerceIn(t+1,b.height)
+                  var hits=0; var n=0
+                  for(y in t until d step 2) for(x in l until r step 2) { if(test(b.getPixel(x,y))) hits++; n++ }
+                  return hits.toDouble()/n.coerceAtLeast(1)
+              }
+              private fun red(c: Int): Boolean = Color.red(c)>150 && Color.green(c)<80 && Color.blue(c)<90
+              private fun green(c: Int): Boolean = Color.green(c)>140 && Color.green(c)>Color.red(c)*1.5 && Color.green(c)>Color.blue(c)*1.4
+              private fun yellow(c: Int): Boolean = Color.red(c)>195 && Color.green(c)>175 && Color.blue(c)<150
               fun scan(b: Bitmap): List<PortraitResult> {
                   require(b.width>b.height && b.width.toDouble()/b.height in 2.15..2.38) { "Нужен горизонтальный скриншот драфта без полей (формат экрана Tecno)." }
-                  val refs=references()
-                  require(refs.size>=2) { "Каталог портретов не загрузился при сборке APK." }
-                  return areas.map { a ->
+                  val pickRefs=references(false); val banRefs=references(true)
+                  require(pickRefs.size>=2 && banRefs.size>=2) { "Каталог портретов не загрузился при сборке APK." }
+                  return areas.mapIndexed { index,a ->
                       val x=(b.width*a.x1).toInt(); val y=(b.height*a.y1).toInt()
                       val w=((a.x2-a.x1)*b.width).toInt().coerceAtLeast(1); val h=((a.y2-a.y1)*b.height).toInt().coerceAtLeast(1)
                       val crop=Bitmap.createBitmap(b,x,y,w,h)
                       try {
-                          val scores=PortraitMath.ranked(listOf(signature(crop,0f,1f),signature(crop,.12f,1f)),refs)
+                          val hidden=index in 3..5 && fraction(crop,0f,0f,1f,.90f) { c -> Color.red(c)>Color.green(c)*2+10 && Color.red(c)>Color.blue(c)*2+10 && Color.green(c)<65 && Color.blue(c)<65 } > .90
+                          val marker=if(a.ban) fraction(crop,.50f,.46f,1f,1f,::red)>.10 else if(index in 0..2) {
+                              val y0=listOf(.237f,.424f,.609f)[index]
+                              fraction(b,.305f,y0,.345f,y0+.065f,::green)>.08
+                          } else false
+                          val highlight=if(index in 0..2) {
+                              val y0=listOf(.110f,.302f,.484f)[index]
+                              fraction(b,.04f,y0,.30f,y0+.012f,::yellow)>.45
+                          } else false
+                          val queries=if(a.ban) listOf(signature(crop,0f,1f,true),signature(crop,.08f,1f,true)) else listOf(signature(crop,0f,1f),signature(crop,.12f,1f),signature(crop,.23f,1f))
+                          val scores=if(hidden) emptyList() else PortraitMath.ranked(queries,if(a.ban) banRefs else pickRefs)
                           val preview=Bitmap.createScaledBitmap(crop,112,112,true)
-                          PortraitResult(a, if(preview===crop) crop.copy(Bitmap.Config.ARGB_8888,false) else preview, scores.take(3),PortraitMath.candidate(scores))
+                          PortraitResult(a, if(preview===crop) crop.copy(Bitmap.Config.ARGB_8888,false) else preview, scores.take(3),PortraitMath.candidate(scores),hidden,marker,highlight)
                       } finally { if(crop!==b) crop.recycle() }
                   }
               }
               fun show(activity: Activity, results: List<PortraitResult>, state: DraftState) {
                   val content=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL; setPadding(16,12,16,12) }
-                  val explanation=TextView(activity).apply { text="Тест на скриншоте. Портрет ≠ подтверждённый пик. Уточни слоты вручную только для проверки фильтра. Пропущенные и скрытые слоты остаются неизвестными. Каталог: ${entries.size}." }
+                  val explanation=TextView(activity).apply { text="Тест на скриншоте. Кандидат и цветовой маркер не доказывают подтверждение. Каталог: ${entries.size}." }
                   content.addView(explanation)
                   val summary=TextView(activity)
                   content.addView(summary)
@@ -461,7 +516,11 @@ jobs:
                       val text=TextView(activity)
                       fun update() {
                           val first=r.candidate?.let { byId[it] }
-                          text.text=r.area.label+"\n"+(confirmed[index]?.let { "Подтверждено вручную: ${display(it.name)}" } ?: (first?.let { "Кандидат: ${display(it.name)}" } ?: "Не распознано"))
+                          val guess=if(r.hidden) "Скрытый слот?" else first?.let { "Кандидат: ${display(it.name)}" } ?: "Не распознано"
+                          val evidence=if(r.marker) (if(r.area.ban) "\nКрасный маркер" else "\nЗелёный маркер") else ""
+                          val active=if(r.highlight) "\nЖёлтая рамка (выделение)" else ""
+                          val options=if(r.hidden) "" else r.scores.joinToString(" / ") { sc -> "${byId[sc.id]?.let { display(it.name) } ?: sc.id}: ${String.format(Locale.ROOT,"%.2f",sc.distance)}" }
+                          text.text=r.area.label+"\n"+(confirmed[index]?.let { "Подтверждено вручную: ${display(it.name)}" } ?: guess)+evidence+active+(if(options.isBlank()) "" else "\nБлижайшие: $options")
                       }
                       update(); col.addView(text)
                       col.addView(Button(activity).apply {
@@ -510,7 +569,7 @@ jobs:
                   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
                   val scroll=ScrollView(this).apply { addView(root) }
                   fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
-                  root.addView(TextView(this).apply { text="Draft Helper v0.7.0"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Draft Helper v0.8.0"; textSize=24f })
                   root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
                   button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
                   button("2. Захват экрана для теста OCR") {
@@ -530,6 +589,12 @@ jobs:
                   button("Мой профиль / API") { profileDialog() }
                   button("Мои бойцы / сезонные") { rosterDialog() }
                   button("Список карт") { mapsDialog() }
+                  button("Сохранить резервную копию ростера") {
+                      startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type="application/json"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE,"draft-roster.json") },103)
+                  }
+                  button("Восстановить ростер из копии") {
+                      startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="application/json"; addCategory(Intent.CATEGORY_OPENABLE) },104)
+                  }
                   val spinner=Spinner(this)
                   spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Формат неизвестен","Одновременно без банов","Баны + одновременно","Баны + по очереди"))
                   // Display order follows the labels, not enum ordinals.
@@ -613,10 +678,10 @@ jobs:
               private fun refreshCount() { val r=Prefs.roster(this); count.text="Список бойцов: ${r.available.size} (временных: ${r.seasonal.size})" }
               private fun rosterDialog() {
                   val p=Prefs.get(this); val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,8) }
-                  val a=EditText(this).apply { hint="Постоянные бойцы через запятую"; setText(p.getString("permanent","")) }
+                  val a=EditText(this).apply { hint="Постоянные бойцы через запятую"; setText(Prefs.roster(this@MainActivity).permanent.sorted().joinToString(",")); isEnabled=p.getString("profile_json",null)==null }
                   val b=EditText(this).apply { hint="Временные бойцы через запятую"; setText(p.getString("seasonal","")) }
                   box.addView(a); box.addView(b)
-                  AlertDialog.Builder(this).setTitle("Укажи доступных бойцов 11 силы").setView(box).setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_-> p.edit().putString("permanent",a.text.toString()).putString("seasonal",b.text.toString()).apply(); refreshCount() }.show()
+                  AlertDialog.Builder(this).setTitle("Бойцы 11 силы (из API) / сезонные").setView(box).setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_-> p.edit().putString("permanent",a.text.toString()).putString("seasonal",b.text.toString()).apply(); refreshCount() }.show()
               }
               private fun mapsDialog() {
                   val p=Prefs.get(this); val a=EditText(this).apply { setText(p.getString("maps",Prefs.DEFAULT_MAPS)); minLines=4 }
@@ -626,6 +691,29 @@ jobs:
                   super.onActivityResult(requestCode,resultCode,data)
                   if(resultCode!=RESULT_OK || data==null) return
                   if(requestCode==100) startForegroundService(Intent(this,OverlayService::class.java).putExtra("resultCode",resultCode).putExtra("captureData",data))
+                  if(requestCode==103 || requestCode==104) data.data?.let { uri ->
+                      val p=Prefs.get(this)
+                      try {
+                          if(requestCode==103) {
+                              val backup=org.json.JSONObject().put("version",1)
+                              for(k in listOf("profile_json","profile_tag","profile_input","permanent","seasonal","maps","type")) p.getString(k,null)?.let { backup.put(k,it) }
+                              backup.put("profile_time",p.getLong("profile_time",0L))
+                              contentResolver.openOutputStream(uri,"wt")?.use { it.write(backup.toString().toByteArray(Charsets.UTF_8)) } ?: error("Не удалось записать копию")
+                              result.text="Ростер сохранён в файл (без ключа API)"
+                          } else {
+                              val backup=org.json.JSONObject(contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть копию"))
+                              require(backup.optInt("version")==1) { "Неизвестный формат копии" }
+                              val raw=backup.optString("profile_json", "")
+                              val profile=if(raw.isNotBlank()) PlayerApi.parse(raw) else null
+                              val edit=p.edit()
+                              for(k in listOf("profile_json","profile_tag","profile_input","permanent","seasonal","maps","type")) edit.remove(k)
+                              for(k in listOf("permanent","seasonal","maps","type")) if(backup.has(k)) edit.putString(k,backup.getString(k))
+                              if(profile!=null) edit.putString("profile_json",raw).putString("profile_tag",profile.tag).putString("profile_input",profile.tag)
+                              edit.putLong("profile_time",backup.optLong("profile_time",0L)).apply()
+                              refreshCount(); result.text="Ростер восстановлен из файла"
+                          }
+                      } catch(e: Exception) { result.text="Ошибка копии: ${e.message}" }
+                  }
                   if(requestCode==102) data.data?.let { uri ->
                       result.text="Проверяю портреты…"
                       worker.execute {
