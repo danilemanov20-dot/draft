@@ -41,7 +41,7 @@ jobs:
           import json, urllib.request, concurrent.futures, pathlib
           out = pathlib.Path('app/src/main/assets/portraits')
           def get(url):
-              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/1.3.0'})
+              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/1.3.1'})
               with urllib.request.urlopen(req, timeout=8) as r:
                   return r.read(8 * 1024 * 1024)
           try:
@@ -1864,8 +1864,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 24
-              versionName = "1.3.0"
+              versionCode = 25
+              versionName = "1.3.1"
             }
             signingConfigs.getByName("debug") {
               storeFile = file(System.getProperty("user.home") + "/.android/draft-permanent.p12")
@@ -2600,7 +2600,7 @@ jobs:
                                   aiBusy=true; isEnabled=false; aiStatus.text="Gemini (${session.model}): проверяю полный кадр и эталоны…"
                                   Thread {
                                       val response=runCatching {
-                                          val body=GeminiPortraits.payload(context,frameJpeg,targets,entries,catalog)
+                                          val body=GeminiPortraits.payload(context,frameJpeg,targets,entries,catalog,session.model)
                                           GeminiPortraits.request(session,body,ids,catalog)
                                       }
                                       activity.runOnUiThread {
@@ -2613,8 +2613,7 @@ jobs:
                                                   aiStatus.text="Gemini (${session.model}): ответов ${answers.size} из ${targets.size}; расхождений $disagreements. Проверь каждое имя. Несовпадения не включаются в массовое подтверждение."
                                                   updates.forEach { it() }; refresh()
                                               }.onFailure { e ->
-                                                  val message=e.message.orEmpty()
-                                                  aiStatus.text="Gemini: "+(if(message.startsWith("HTTP ") || message.startsWith("Gemini не") || message.startsWith("Ответ Gemini")) message else "ошибка соединения или формата ответа")+". Локальный анализ работает. Можно повторить кнопкой или сменить модель в настройках."
+                                                  aiStatus.text="Gemini (${session.model}): "+GeminiPortraits.describeError(e)+". Локальный анализ работает. Можно повторить кнопкой или сменить модель в настройках."
                                               }
                                           }
                                       }
@@ -3009,7 +3008,7 @@ jobs:
                       val out=ByteArrayOutputStream(); check(b.compress(Bitmap.CompressFormat.JPEG,90,out)); return out.toByteArray()
                   } finally { b.recycle() }
               }
-              fun payload(c:android.content.Context,frame:ByteArray,slots:List<Pair<Int,PortraitArea>>,entries:List<PortraitEntry>,catalog:Set<String>):String {
+              fun payload(c:android.content.Context,frame:ByteArray,slots:List<Pair<Int,PortraitArea>>,entries:List<PortraitEntry>,catalog:Set<String>,selectedModel:String):String {
                   require(slots.isNotEmpty() && slots.size<=12 && slots.map { it.first }.distinct().size==slots.size && catalog.isNotEmpty() && frame.isNotEmpty())
                   val slotDescriptions=slots.joinToString("; ") { (i,a) -> "slot $i: ${a.label}, normalized rectangle (${a.x1},${a.y1},${a.x2},${a.y2})" }
                   val parts=JSONArray().put(JSONObject().put("text", "Analyze the first image as a complete saved Brawl Stars draft frame. Identify only the numbered visible slots listed below, not the other character grid. Coordinates are fractions of full image width/height, top-left origin. Red crossed-out badges are ban markers. Ignore hidden question marks, empty slots, and all player names. Subsequent images are labeled reference atlases; they may use different art, so compare shape and colors with the frame. Do not copy atlas names merely because they appear. Return only JSON {\"results\":[{\"slot\":integer,\"name\":string}]}. Use exact catalog names or UNKNOWN; never guess. Do not infer completion of a pick or ban. Slots: "+slotDescriptions+". Catalog: "+catalog.sorted().joinToString(", ")))
@@ -3018,7 +3017,28 @@ jobs:
                   for(ban in listOf(true,false)) if(slots.any { it.second.ban==ban }) {
                       sheet(c,sorted,ban)?.let { bytes -> parts.put(JSONObject().put("text",if(ban) "Reference atlas: ban icon / available fallback art, labels below each icon." else "Reference atlas: pick portraits, labels below each icon.")); parts.put(imagePart(bytes,"image/jpeg")) }
                   }
-                  return JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",parts))).put("generationConfig",JSONObject().put("responseMimeType","application/json").put("maxOutputTokens",4096)).toString()
+                  val itemSchema=JSONObject().put("type","object").put("properties",JSONObject()
+                      .put("slot",JSONObject().put("type","integer"))
+                      .put("name",JSONObject().put("type","string")))
+                      .put("required",JSONArray(listOf("slot","name")))
+                  val schema=JSONObject().put("type","object").put("properties",JSONObject()
+                      .put("results",JSONObject().put("type","array").put("items",itemSchema)))
+                      .put("required",JSONArray(listOf("results")))
+                  val config=JSONObject().put("responseMimeType","application/json").put("responseJsonSchema",schema).put("maxOutputTokens",8192)
+                  if(selectedModel=="gemini-4-hydrogen") config.put("thinkingConfig",JSONObject().put("thinkingLevel","LOW"))
+                  return JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",parts))).put("generationConfig",config).toString()
+              }
+              fun describeError(e:Throwable):String = when(e) {
+                  is java.net.SocketTimeoutException -> "тайм-аут сети или ответа (лимит чтения 120 с)"
+                  is java.net.UnknownHostException -> "DNS: не удалось найти сервер Google"
+                  is javax.net.ssl.SSLException -> "ошибка защищённого соединения TLS"
+                  is java.net.ConnectException -> "не удалось подключиться к серверу"
+                  is org.json.JSONException -> "некорректный JSON ответа (или структуры запроса)"
+                  is java.io.IOException -> "сетевая ошибка (${e.javaClass.simpleName})"
+                  else -> {
+                      val msg=e.message.orEmpty()
+                      if(msg.startsWith("HTTP ") || msg.startsWith("Gemini не") || msg.startsWith("Ответ Gemini") || msg.startsWith("Некорректное число") || msg=="Файл превышает 2 МБ") msg else "ошибка обработки (${e.javaClass.simpleName})"
+                  }
               }
               fun validate(raw:String,slots:Set<Int>,catalog:Set<String>):Map<Int,String> {
                   val rows=JSONObject(raw).getJSONArray("results")
@@ -3046,17 +3066,20 @@ jobs:
                   require(normalizeModel(s.model)==s.model) { "Некорректный ID модели Gemini" }
                   val connection=URL("https://generativelanguage.googleapis.com/v1beta/models/${s.model}:generateContent").openConnection() as HttpsURLConnection
                   try {
-                      connection.requestMethod="POST"; connection.instanceFollowRedirects=false; connection.connectTimeout=15000; connection.readTimeout=60000; connection.doOutput=true
+                      connection.requestMethod="POST"; connection.instanceFollowRedirects=false; connection.connectTimeout=15000; connection.readTimeout=120000; connection.doOutput=true
                       connection.setRequestProperty("x-goog-api-key",s.key); connection.setRequestProperty("Content-Type","application/json; charset=utf-8")
                       val bytes=body.toByteArray(Charsets.UTF_8); connection.setFixedLengthStreamingMode(bytes.size); connection.outputStream.use { it.write(bytes) }
                       val code=connection.responseCode
                       check(code==200) { when(code) {400->"HTTP 400: проверь ключ и модель";401,403->"HTTP $code: ключ или доступ к модели отклонён";404->"HTTP 404: выбери другую модель в настройках Gemini";429->"HTTP 429: лимит запросов / квота. Проверь Free tier в AI Studio";503->"HTTP 503: Gemini временно недоступна";else->"HTTP $code: ошибка Gemini"} }
                       val response=connection.inputStream.use { StatsStorage.read(it) }
                       val candidate=JSONObject(response).optJSONArray("candidates")?.optJSONObject(0) ?: error("Gemini не вернула ответ")
-                      check(candidate.optString("finishReason")=="STOP") { "Ответ Gemini не завершён" }
+                      val finish=candidate.optString("finishReason","UNKNOWN").takeIf { it.matches(Regex("[A-Z_]{1,60}")) } ?: "UNKNOWN"
+                      check(finish=="STOP") { "Ответ Gemini не завершён: $finish" }
                       val parts=candidate.optJSONObject("content")?.optJSONArray("parts") ?: error("Gemini не вернула текст")
                       val text=(0 until parts.length()).mapNotNull { parts.optJSONObject(it) }.filter { !it.optBoolean("thought",false) }.joinToString("") { it.optString("text", "") }.trim()
-                      return validate(text,slots,catalog)
+                      check(text.isNotBlank()) { "Gemini не вернула итоговый текст" }
+                      val clean=if(text.startsWith("```json") && text.endsWith("```")) text.removePrefix("```json").removeSuffix("```").trim() else text
+                      return validate(clean,slots,catalog)
                   } finally { connection.disconnect() }
               }
           }
@@ -3090,7 +3113,7 @@ jobs:
                   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
                   val scroll=ScrollView(this).apply { addView(root) }
                   fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
-                  root.addView(TextView(this).apply { text="Draft Helper v1.3.0"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Draft Helper v1.3.1"; textSize=24f })
                   root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
                   button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
                   button("2. Захват экрана для теста OCR") {
@@ -3526,11 +3549,11 @@ jobs:
           expected=$(keytool -exportcert -alias draft -keystore "$HOME/.android/draft-permanent.p12" -storetype PKCS12 -storepass:env DRAFT_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signing-report.txt | tr -d '\r' | tr '[:upper:]' '[:lower:]')
           test -n "$actual" && test "$expected" = "$actual"
-          printf 'APK 1.3.0 — verified signing certificate SHA-256: %s\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
+          printf 'APK 1.3.1 — verified signing certificate SHA-256: %s\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p dist
-          cp "$APK" dist/DraftHelper-1.3.0.apk
+          cp "$APK" dist/DraftHelper-1.3.1.apk
           cp signing-report.txt dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: DraftHelper-1.3.0
+          name: DraftHelper-1.3.1
           path: dist/
