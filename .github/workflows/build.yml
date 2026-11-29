@@ -45,8 +45,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 2
-              versionName = "0.2"
+              versionCode = 3
+              versionName = "0.3"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -59,7 +59,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <application android:label="Draft Helper"
               android:theme="@android:style/Theme.Material.NoActionBar">
@@ -71,17 +71,16 @@ jobs:
               </activity>
               <service android:name=".OverlayService"
                 android:exported="false"
-                android:foregroundServiceType="specialUse">
-                <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                  android:value="draft_overlay"/>
-              </service>
+                android:foregroundServiceType="mediaProjection"/>
             </application>
           </manifest>
           EOF
           cat > app/src/main/java/com/draft/helper/MainActivity.kt <<'EOF'
           package com.draft.helper
+
           import android.app.Activity
           import android.content.Intent
+          import android.media.projection.MediaProjectionManager
           import android.net.Uri
           import android.os.Build
           import android.os.Bundle
@@ -90,45 +89,71 @@ jobs:
           import android.widget.LinearLayout
           import android.widget.TextView
           import android.widget.Toast
+
           class MainActivity : Activity() {
             override fun onCreate(savedInstanceState: Bundle?) {
               super.onCreate(savedInstanceState)
+
               val root = LinearLayout(this)
               root.orientation = LinearLayout.VERTICAL
               root.setPadding(48, 200, 48, 48)
+
               val t = TextView(this)
-              t.text = "Draft Helper v0.2"
+              t.text = "Draft Helper v0.3"
               t.textSize = 22f
+
               val b1 = Button(this)
               b1.text = "1. Разрешить поверх других окон"
               b1.setOnClickListener {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                startActivity(Intent(
+                  Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                  Uri.parse("package:" + packageName)
+                ))
               }
+
               val b2 = Button(this)
-              b2.text = "2. Запустить оверлей"
+              b2.text = "2. Запустить захват экрана"
               b2.setOnClickListener {
                 if (!Settings.canDrawOverlays(this)) {
-                  Toast.makeText(this, "Сначала дай разрешение (кнопка 1)", Toast.LENGTH_LONG).show()
+                  Toast.makeText(this, "Сначала дай разрешение", Toast.LENGTH_LONG).show()
                 } else {
-                  startForegroundService(Intent(this, OverlayService::class.java))
+                  stopService(Intent(this, OverlayService::class.java))
+                  val manager = getSystemService(MediaProjectionManager::class.java)
+                  startActivityForResult(manager.createScreenCaptureIntent(), 100)
                 }
               }
+
               val b3 = Button(this)
-              b3.text = "3. Остановить оверлей"
-              b3.setOnClickListener { stopService(Intent(this, OverlayService::class.java)) }
+              b3.text = "3. Остановить"
+              b3.setOnClickListener {
+                stopService(Intent(this, OverlayService::class.java))
+              }
+
               root.addView(t)
               root.addView(b1)
               root.addView(b2)
               root.addView(b3)
               setContentView(root)
+
               if (Build.VERSION.SDK_INT >= 33) {
                 requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+              }
+            }
+
+            override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+              super.onActivityResult(requestCode, resultCode, data)
+              if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
+                val service = Intent(this, OverlayService::class.java)
+                service.putExtra("resultCode", resultCode)
+                service.putExtra("captureData", data)
+                startForegroundService(service)
               }
             }
           }
           EOF
           cat > app/src/main/java/com/draft/helper/OverlayService.kt <<'EOF'
           package com.draft.helper
+
           import android.app.Notification
           import android.app.NotificationChannel
           import android.app.NotificationManager
@@ -137,69 +162,221 @@ jobs:
           import android.content.pm.ServiceInfo
           import android.graphics.Color
           import android.graphics.PixelFormat
+          import android.hardware.display.DisplayManager
+          import android.hardware.display.VirtualDisplay
+          import android.media.ImageReader
+          import android.media.projection.MediaProjection
+          import android.media.projection.MediaProjectionManager
           import android.os.Build
+          import android.os.Handler
+          import android.os.Looper
           import android.os.IBinder
+          import android.os.SystemClock
+          import android.util.DisplayMetrics
           import android.view.Gravity
           import android.view.MotionEvent
           import android.view.View
           import android.view.WindowManager
           import android.widget.LinearLayout
           import android.widget.TextView
+          import android.widget.Toast
+
           class OverlayService : Service() {
+
             private var wm: WindowManager? = null
             private var overlay: View? = null
+            private var label: TextView? = null
+            private var projection: MediaProjection? = null
+            private var display: VirtualDisplay? = null
+            private var reader: ImageReader? = null
+            private val handler = Handler(Looper.getMainLooper())
+            private var frames = 0
+            private var lastFrame = 0L
+            private var captureWidth = 0
+            private var captureHeight = 0
+            private var densityDpi = 0
+
             override fun onBind(intent: Intent?): IBinder? = null
-            override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-              startFg()
-              if (overlay == null) showOverlay()
-              return START_STICKY
+
+            private val callback = object : MediaProjection.Callback() {
+              override fun onStop() {
+                stopSelf()
+              }
+
+              override fun onCapturedContentResize(width: Int, height: Int) {
+                if (width > 0 && height > 0 &&
+                    (width != captureWidth || height != captureHeight)) {
+                  try {
+                    resizeCapture(width, height)
+                  } catch (e: Exception) {
+                    stopSelf()
+                  }
+                }
+              }
             }
+
+            override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+              if (projection != null) return START_NOT_STICKY
+
+              startFg()
+
+              val data = if (Build.VERSION.SDK_INT >= 33) {
+                intent?.getParcelableExtra("captureData", Intent::class.java)
+              } else {
+                @Suppress("DEPRECATION")
+                intent?.getParcelableExtra<Intent>("captureData")
+              }
+
+              if (data == null) {
+                stopSelf()
+                return START_NOT_STICKY
+              }
+
+              try {
+                showOverlay()
+                val manager = getSystemService(MediaProjectionManager::class.java)
+                projection = manager.getMediaProjection(
+                  intent?.getIntExtra("resultCode", 0) ?: 0,
+                  data
+                )
+                projection?.registerCallback(callback, handler)
+                startCapture()
+              } catch (e: Exception) {
+                Toast.makeText(this, "Ошибка захвата: " + e.message, Toast.LENGTH_LONG).show()
+                stopSelf()
+              }
+
+              return START_NOT_STICKY
+            }
+
             private fun startFg() {
               val nm = getSystemService(NotificationManager::class.java)
-              nm.createNotificationChannel(NotificationChannel("draft", "Draft Helper", NotificationManager.IMPORTANCE_LOW))
+              nm.createNotificationChannel(
+                NotificationChannel("draft", "Draft Helper", NotificationManager.IMPORTANCE_LOW)
+              )
+
               val n = Notification.Builder(this, "draft")
                 .setContentTitle("Draft Helper работает")
+                .setContentText("Захват экрана включён")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setOngoing(true)
                 .build()
-              if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+
+              if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
               } else {
                 startForeground(1, n)
               }
             }
+
+            private fun makeReader(width: Int, height: Int): ImageReader {
+              val r = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+
+              r.setOnImageAvailableListener({ source ->
+                try {
+                  val image = source.acquireLatestImage()
+                  if (image != null) {
+                    try {
+                      val now = SystemClock.elapsedRealtime()
+                      if (now - lastFrame >= 1000L) {
+                        lastFrame = now
+                        frames++
+                        label?.text = "Кадры: $frames | ${image.width}x${image.height}"
+                      }
+                    } finally {
+                      image.close()
+                    }
+                  }
+                } catch (e: IllegalStateException) {
+                }
+              }, handler)
+
+              return r
+            }
+
+            private fun startCapture() {
+              val metrics = DisplayMetrics()
+              val windowManager = getSystemService(WindowManager::class.java)
+
+              @Suppress("DEPRECATION")
+              windowManager.defaultDisplay.getRealMetrics(metrics)
+
+              captureWidth = metrics.widthPixels
+              captureHeight = metrics.heightPixels
+              densityDpi = metrics.densityDpi
+
+              reader = makeReader(captureWidth, captureHeight)
+
+              display = projection?.createVirtualDisplay(
+                "DraftCapture",
+                captureWidth,
+                captureHeight,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader?.surface,
+                null,
+                handler
+              )
+
+              check(display != null) { "Не удалось создать захват" }
+            }
+
+            private fun resizeCapture(width: Int, height: Int) {
+              val vd = display ?: return
+              val oldReader = reader
+              val newReader = makeReader(width, height)
+              vd.setSurface(null)
+              vd.resize(width, height, densityDpi)
+              vd.setSurface(newReader.surface)
+              reader = newReader
+              captureWidth = width
+              captureHeight = height
+              oldReader?.close()
+            }
+
             private fun showOverlay() {
               val d = resources.displayMetrics.density
               val pad = (12 * d).toInt()
+
               val row = LinearLayout(this)
               row.orientation = LinearLayout.HORIZONTAL
               row.gravity = Gravity.CENTER_VERTICAL
-              row.setBackgroundColor(Color.argb(210, 20, 16, 40))
+              row.setBackgroundColor(Color.argb(220, 20, 16, 40))
               row.setPadding(pad, pad / 2, pad, pad / 2)
+
               val tv = TextView(this)
-              tv.text = "Драфт: жду..."
+              tv.text = "Захват: жду..."
               tv.setTextColor(Color.WHITE)
-              tv.textSize = 20f
+              tv.textSize = 18f
+              label = tv
+
               val x = TextView(this)
               x.text = "   ✕"
               x.setTextColor(Color.WHITE)
               x.textSize = 22f
               x.setOnClickListener { stopSelf() }
+
               row.addView(tv)
               row.addView(x)
+
               val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                  WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
               )
+
               lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
               lp.y = (40 * d).toInt()
+
               var startX = 0
               var startY = 0
               var touchX = 0f
               var touchY = 0f
-              row.setOnTouchListener { _, e ->
+
+              tv.setOnTouchListener { _, e ->
                 when (e.action) {
                   MotionEvent.ACTION_DOWN -> {
                     startX = lp.x
@@ -214,16 +391,38 @@ jobs:
                     wm?.updateViewLayout(row, lp)
                     true
                   }
+                  MotionEvent.ACTION_UP -> true
                   else -> false
                 }
               }
+
               wm = getSystemService(WindowManager::class.java)
               wm?.addView(row, lp)
               overlay = row
             }
+
             override fun onDestroy() {
-              try { overlay?.let { wm?.removeView(it) } } catch (e: Exception) {}
+              handler.removeCallbacksAndMessages(null)
+
+              try { display?.release() } catch (e: Exception) {}
+              display = null
+
+              try { reader?.close() } catch (e: Exception) {}
+              reader = null
+
+              try {
+                projection?.unregisterCallback(callback)
+                projection?.stop()
+              } catch (e: Exception) {}
+              projection = null
+
+              try {
+                overlay?.let { wm?.removeView(it) }
+              } catch (e: Exception) {}
+
               overlay = null
+              label = null
+              stopForeground(STOP_FOREGROUND_REMOVE)
               super.onDestroy()
             }
           }
