@@ -45,8 +45,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 1
-              versionName = "0.1"
+              versionCode = 2
+              versionName = "0.2"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -57,6 +57,10 @@ jobs:
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <application android:label="Draft Helper"
               android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
@@ -65,22 +69,162 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
+              <service android:name=".OverlayService"
+                android:exported="false"
+                android:foregroundServiceType="specialUse">
+                <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                  android:value="draft_overlay"/>
+              </service>
             </application>
           </manifest>
           EOF
           cat > app/src/main/java/com/draft/helper/MainActivity.kt <<'EOF'
           package com.draft.helper
           import android.app.Activity
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Build
           import android.os.Bundle
+          import android.provider.Settings
+          import android.widget.Button
+          import android.widget.LinearLayout
           import android.widget.TextView
+          import android.widget.Toast
           class MainActivity : Activity() {
             override fun onCreate(savedInstanceState: Bundle?) {
               super.onCreate(savedInstanceState)
+              val root = LinearLayout(this)
+              root.orientation = LinearLayout.VERTICAL
+              root.setPadding(48, 200, 48, 48)
               val t = TextView(this)
-              t.text = "Draft Helper v0.1 работает"
+              t.text = "Draft Helper v0.2"
               t.textSize = 22f
-              t.setPadding(48, 200, 48, 48)
-              setContentView(t)
+              val b1 = Button(this)
+              b1.text = "1. Разрешить поверх других окон"
+              b1.setOnClickListener {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+              }
+              val b2 = Button(this)
+              b2.text = "2. Запустить оверлей"
+              b2.setOnClickListener {
+                if (!Settings.canDrawOverlays(this)) {
+                  Toast.makeText(this, "Сначала дай разрешение (кнопка 1)", Toast.LENGTH_LONG).show()
+                } else {
+                  startForegroundService(Intent(this, OverlayService::class.java))
+                }
+              }
+              val b3 = Button(this)
+              b3.text = "3. Остановить оверлей"
+              b3.setOnClickListener { stopService(Intent(this, OverlayService::class.java)) }
+              root.addView(t)
+              root.addView(b1)
+              root.addView(b2)
+              root.addView(b3)
+              setContentView(root)
+              if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+              }
+            }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/OverlayService.kt <<'EOF'
+          package com.draft.helper
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.Service
+          import android.content.Intent
+          import android.content.pm.ServiceInfo
+          import android.graphics.Color
+          import android.graphics.PixelFormat
+          import android.os.Build
+          import android.os.IBinder
+          import android.view.Gravity
+          import android.view.MotionEvent
+          import android.view.View
+          import android.view.WindowManager
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          class OverlayService : Service() {
+            private var wm: WindowManager? = null
+            private var overlay: View? = null
+            override fun onBind(intent: Intent?): IBinder? = null
+            override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+              startFg()
+              if (overlay == null) showOverlay()
+              return START_STICKY
+            }
+            private fun startFg() {
+              val nm = getSystemService(NotificationManager::class.java)
+              nm.createNotificationChannel(NotificationChannel("draft", "Draft Helper", NotificationManager.IMPORTANCE_LOW))
+              val n = Notification.Builder(this, "draft")
+                .setContentTitle("Draft Helper работает")
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .build()
+              if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+              } else {
+                startForeground(1, n)
+              }
+            }
+            private fun showOverlay() {
+              val d = resources.displayMetrics.density
+              val pad = (12 * d).toInt()
+              val row = LinearLayout(this)
+              row.orientation = LinearLayout.HORIZONTAL
+              row.gravity = Gravity.CENTER_VERTICAL
+              row.setBackgroundColor(Color.argb(210, 20, 16, 40))
+              row.setPadding(pad, pad / 2, pad, pad / 2)
+              val tv = TextView(this)
+              tv.text = "Драфт: жду..."
+              tv.setTextColor(Color.WHITE)
+              tv.textSize = 20f
+              val x = TextView(this)
+              x.text = "   ✕"
+              x.setTextColor(Color.WHITE)
+              x.textSize = 22f
+              x.setOnClickListener { stopSelf() }
+              row.addView(tv)
+              row.addView(x)
+              val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+              )
+              lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+              lp.y = (40 * d).toInt()
+              var startX = 0
+              var startY = 0
+              var touchX = 0f
+              var touchY = 0f
+              row.setOnTouchListener { _, e ->
+                when (e.action) {
+                  MotionEvent.ACTION_DOWN -> {
+                    startX = lp.x
+                    startY = lp.y
+                    touchX = e.rawX
+                    touchY = e.rawY
+                    true
+                  }
+                  MotionEvent.ACTION_MOVE -> {
+                    lp.x = startX + (e.rawX - touchX).toInt()
+                    lp.y = startY + (e.rawY - touchY).toInt()
+                    wm?.updateViewLayout(row, lp)
+                    true
+                  }
+                  else -> false
+                }
+              }
+              wm = getSystemService(WindowManager::class.java)
+              wm?.addView(row, lp)
+              overlay = row
+            }
+            override fun onDestroy() {
+              try { overlay?.let { wm?.removeView(it) } } catch (e: Exception) {}
+              overlay = null
+              super.onDestroy()
             }
           }
           EOF
