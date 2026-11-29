@@ -1,16 +1,14 @@
 package com.draft.helper
 
+import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -22,7 +20,7 @@ class MainActivity : AppCompatActivity() {
         val btnStart = Button(this).apply {
             text = "Включить виджет"
             setOnClickListener {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
                     startActivity(Intent(this@MainActivity, OverlayPermissionActivity::class.java))
                 } else {
                     startOverlayService()
@@ -45,7 +43,7 @@ class MainActivity : AppCompatActivity() {
     private fun startOverlayService() {
         val intent = Intent(this, OverlayService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ContextCompat.startForegroundService(this, intent)
+            startForegroundService(intent)
         } else {
             startService(intent)
         }
