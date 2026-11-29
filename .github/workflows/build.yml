@@ -41,7 +41,7 @@ jobs:
           import json, urllib.request, concurrent.futures, pathlib
           out = pathlib.Path('app/src/main/assets/portraits')
           def get(url):
-              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/1.4.0'})
+              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/1.4.1'})
               with urllib.request.urlopen(req, timeout=8) as r:
                   return r.read(8 * 1024 * 1024)
           try:
@@ -1864,8 +1864,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 26
-              versionName = "1.4.0"
+              versionCode = 27
+              versionName = "1.4.1"
             }
             signingConfigs.getByName("debug") {
               storeFile = file(System.getProperty("user.home") + "/.android/draft-permanent.p12")
@@ -2207,8 +2207,8 @@ jobs:
                   if(phase==Phase.PICK && hasBan && hiddenEnemies==3 && markedAllies>=2) return DraftType.BAN_ALL_PICK
                   return DraftType.UNKNOWN
               }
-              fun eligible(roster: Set<String>, bans: Set<String>, picks: Set<String>, sequential: Boolean): Set<String> =
-                  roster - bans - (if(sequential) picks else emptySet())
+              fun eligible(roster: Set<String>, bans: Set<String>, allies: Set<String>, enemies: Set<String>, sequential: Boolean): Set<String> =
+                  roster - bans - allies - (if(sequential) enemies else emptySet())
           }
           EOF
           cat > app/src/main/java/com/draft/helper/StatsFeed.kt <<'EOF'
@@ -2312,7 +2312,7 @@ jobs:
               fun rank(mode: String?, map: String?, available: Set<String>, allies: Set<String>, enemies: Set<String>, ban: Boolean=false): List<TrainingChoice> {
                   if(mode==null || map.isNullOrBlank()) return emptyList()
                   val table=stats(mode,map)
-                  return available.filter { it in known || it in table }.map { name ->
+                  return (available - allies).filter { it in known || it in table }.map { name ->
                       var score=0; val reasons=mutableListOf<String>()
                       fun add(points: Int, reason: String) { score+=points; reasons.add(reason) }
                       when(mode) {
@@ -2378,7 +2378,7 @@ jobs:
                       PortraitArea("Бан врага 3",true,.246f,.881f,.299f,.975f)
                   )
                   // Keep canonical API names for matching. Translations are display-only.
-                  private val ru = mapOf("SHELLY" to "Шелли", "COLT" to "Кольт", "NITA" to "Нита", "POCO" to "Поко", "FRANK" to "Фрэнк", "BIBI" to "Биби", "MORTIS" to "Мортис", "EDGAR" to "Эдгар", "KENJI" to "Кендзи", "SPIKE" to "Спайк", "LEON" to "Леон", "PIPER" to "Пайпер", "GENE" to "Джин", "SANDY" to "Сэнди", "MAX" to "Макс", "MEG" to "Мэг", "GRIFF" to "Грифф", "CHESTER" to "Честер", "BUZZ" to "Базз", "COLETTE" to "Колетт", "SURGE" to "Вольт", "DYNAMIKE" to "Динамайк", "BROCK" to "Брок", "BO" to "Бо", "8-BIT" to "8-Бит", "CORDELIUS" to "Корделиус", "BELLE" to "Белль", "NANI" to "Нани", "FANG" to "Фэнг", "TICK" to "Тик", "RICO" to "Рико", "EL PRIMO" to "Эль Примо", "BULL" to "Булл", "ROSA" to "Роза", "JESSIE" to "Джесси", "HANK" to "Хэнк", "ASH" to "Эш", "MELODIE" to "Мелоди", "AMBER" to "Амбер", "BYRON" to "Байрон", "STU" to "Стю", "CLANCY" to "Клэнси", "MOE" to "Мо", "DARRYL" to "Дэррил", "NORI" to "Нори", "EVE" to "Ева", "TARA" to "Тара", "JANET" to "Джанет", "OLLIE" to "Олли", "CHUCK" to "Чак", "JUJU" to "Джуджу", "MR. P" to "Мистер П.", "ANGELO" to "Анджело", "GALE" to "Гэйл", "EMZ" to "Эмз")
+                  private val ru = mapOf("SHELLY" to "Шелли", "COLT" to "Кольт", "NITA" to "Нита", "POCO" to "Поко", "FRANK" to "Фрэнк", "BIBI" to "Биби", "MORTIS" to "Мортис", "EDGAR" to "Эдгар", "KENJI" to "Кендзи", "SPIKE" to "Спайк", "LEON" to "Леон", "PIPER" to "Пайпер", "GENE" to "Джин", "SANDY" to "Сэнди", "MAX" to "Макс", "MEG" to "Мэг", "GRIFF" to "Грифф", "CHESTER" to "Честер", "BUZZ" to "Базз", "COLETTE" to "Колетт", "SURGE" to "Вольт", "DYNAMIKE" to "Динамайк", "BROCK" to "Брок", "BO" to "Бо", "8-BIT" to "8-Бит", "CORDELIUS" to "Корделиус", "BELLE" to "Белль", "NANI" to "Нани", "FANG" to "Фэнг", "TICK" to "Тик", "RICO" to "Рико", "EL PRIMO" to "Эль Примо", "BULL" to "Булл", "ROSA" to "Роза", "JESSIE" to "Джесси", "HANK" to "Хэнк", "ASH" to "Эш", "MELODIE" to "Мелоди", "AMBER" to "Амбер", "BYRON" to "Байрон", "STU" to "Стю", "CLANCY" to "Клэнси", "MOE" to "Мо", "DARRYL" to "Дэррил", "NORI" to "Нори", "EVE" to "Ева", "TARA" to "Тара", "JANET" to "Джанет", "OLLIE" to "Олли", "CHUCK" to "Чак", "JUJU" to "Джуджу", "MR. P" to "Мистер П.", "ANGELO" to "Анджело", "GALE" to "Гэйл", "EMZ" to "Эмз", "MANDY" to "Мэнди")
                   fun display(name: String): String = ru[name.uppercase(Locale.ROOT)] ?: name
               }
               val entries: List<PortraitEntry> = runCatching {
@@ -2551,7 +2551,9 @@ jobs:
                   fun refresh() {
                       val bans=carriedBans+confirmed.filterKeys { results[it].area.ban }.values.map { it.name }.toSet()
                       val picks=confirmed.filterKeys { !results[it].area.ban }.values.map { it.name }.toSet()
-                      val available=PortraitMath.eligible(state.roster.available,bans,picks,format==DraftType.BAN_TURN_PICK)
+                      val allies=confirmed.filterKeys { it in 0..2 && it!=ownSlot }.values.map { it.name }.toSet()
+                      val enemies=confirmed.filterKeys { it in 3..5 }.values.map { it.name }.toSet()
+                      val available=PortraitMath.eligible(state.roster.available,bans,allies,enemies,format==DraftType.BAN_TURN_PICK)
                       val names=available.sorted().joinToString(", ") { display(it) }
                       val unresolvedBans=results.indices.count { i ->
                           val r=results[i]
@@ -2560,8 +2562,6 @@ jobs:
                       val unresolvedAllies=(0..2).count { it!=ownSlot && results[it].marker && it !in confirmed }
                       val unresolvedEnemies=(3..5).count { !results[it].hidden && it !in confirmed }
                       val warning=if(unresolvedBans>0 || unresolvedAllies>0 || unresolvedEnemies>0) "\nПредварительно: не подтверждены баны $unresolvedBans, союзники $unresolvedAllies, видимые враги $unresolvedEnemies." else ""
-                      val allies=confirmed.filterKeys { it in 0..2 && it!=ownSlot }.values.map { it.name }.toSet()
-                      val enemies=confirmed.filterKeys { it in 3..5 }.values.map { it.name }.toSet()
                       val pool=if(state.phase==Phase.BAN) entries.map { it.name }.toSet()-bans-picks else available
                       val best=if(unresolvedBans>0 || bans.intersect(picks).isNotEmpty() || format==DraftType.UNKNOWN || format==DraftType.ALL_PICK && (state.phase==Phase.BAN || results.any { it.area.ban && it.marker }) || state.phase==Phase.PICK && ownSlot<0 || format==DraftType.BAN_TURN_PICK && state.phase==Phase.PICK && turnOverride!=true || confirmed.containsKey(ownSlot) && state.phase==Phase.PICK) null else TrainingAdvisor.rank(selectedMode,selectedMap,pool,allies,enemies,state.phase==Phase.BAN).firstOrNull()
                       advice.text=when {
@@ -2579,7 +2579,7 @@ jobs:
                       summary.text="Карта: ${selectedMap ?: "?"} • ${selectedMode ?: "?"}\n"+DraftRules.heading(state.copy(mode=selectedMode,map=selectedMap))+" • ${state.timer?.let { "$it с" } ?: "таймер ?"}\n"+
                           "Баны: ${bans.sorted().joinToString(", ") { display(it) }.ifBlank { "не подтверждены" }}\nПики: ${picks.sorted().joinToString(", ") { display(it) }.ifBlank { "не подтверждены" }}\n"+
                           (if(state.roster.available.isEmpty()) "Ростер пуст: загрузи профиль API или восстанови копию.\n" else "Доступно по известным ограничениям: ${available.size} из ${state.roster.available.size}\n"+(if(diag) "$names\n" else ""))+
-                          (if(format==DraftType.UNKNOWN) "Формат неизвестен: занятые пики не исключены.\n" else "")+"Личных образцов: ${sampleArray().length()}\n"+TrainingAdvisor.statsLabel(selectedMode,selectedMap)
+                          (if(format==DraftType.UNKNOWN) "Формат неизвестен: пики врагов не исключены.\n" else "")+"Личных образцов: ${sampleArray().length()}\n"+TrainingAdvisor.statsLabel(selectedMode,selectedMap)
                   }
                   val aiStatus=TextView(activity).apply { text="ИИ: Gemini или OpenRouter — проверка сохранённых кадров" }
                   content.addView(aiStatus,2)
@@ -2852,7 +2852,7 @@ jobs:
           
           data class PracticeState(val type:DraftType,val phase:Phase,val mode:String?,val map:String?,val roster:Set<String>,val bans:Set<String>,val allies:Set<String>,val enemies:Set<String>,val ownPicked:Boolean,val myTurn:Boolean?)
           object PracticeRules {
-              fun eligible(s:PracticeState):Set<String> = s.roster-s.bans-(if(s.type==DraftType.BAN_TURN_PICK) s.allies+s.enemies else emptySet())
+              fun eligible(s:PracticeState):Set<String> = PortraitMath.eligible(s.roster,s.bans,s.allies,s.enemies,s.type==DraftType.BAN_TURN_PICK)
               fun valid(s:PracticeState):Boolean = s.type!=DraftType.UNKNOWN && s.mode!=null && !s.map.isNullOrBlank() && s.allies.size<=2 && s.enemies.size<=3 && s.bans.size<=6 && !(s.type==DraftType.ALL_PICK && (s.bans.isNotEmpty() || s.phase==Phase.BAN)) && (s.type!=DraftType.BAN_TURN_PICK || s.allies.intersect(s.enemies).isEmpty()) && (s.allies+s.enemies).intersect(s.bans).isEmpty()
               fun choices(s:PracticeState,catalog:Set<String>):List<TrainingChoice> {
                   if(!valid(s) || s.phase !in listOf(Phase.BAN,Phase.PICK) || s.myTurn==false || s.phase==Phase.PICK && s.ownPicked) return emptyList()
@@ -3185,7 +3185,7 @@ jobs:
                   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
                   val scroll=ScrollView(this).apply { addView(root) }
                   fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
-                  root.addView(TextView(this).apply { text="Draft Helper v1.4.0"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Draft Helper v1.4.1"; textSize=24f })
                   root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
                   button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
                   button("2. Захват экрана для теста OCR") {
@@ -3622,11 +3622,11 @@ jobs:
           expected=$(keytool -exportcert -alias draft -keystore "$HOME/.android/draft-permanent.p12" -storetype PKCS12 -storepass:env DRAFT_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signing-report.txt | tr -d '\r' | tr '[:upper:]' '[:lower:]')
           test -n "$actual" && test "$expected" = "$actual"
-          printf 'APK 1.4.0 — verified signing certificate SHA-256: %s\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
+          printf 'APK 1.4.1 — verified signing certificate SHA-256: %s\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p dist
-          cp "$APK" dist/DraftHelper-1.4.0.apk
+          cp "$APK" dist/DraftHelper-1.4.1.apk
           cp signing-report.txt dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: DraftHelper-1.4.0
+          name: DraftHelper-1.4.1
           path: dist/
