@@ -41,7 +41,7 @@ jobs:
           import json, urllib.request, concurrent.futures, pathlib
           out = pathlib.Path('app/src/main/assets/portraits')
           def get(url):
-              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/0.11.0'})
+              req = urllib.request.Request(url, headers={'User-Agent':'DraftHelper-training/1.1.0'})
               with urllib.request.urlopen(req, timeout=8) as r:
                   return r.read(8 * 1024 * 1024)
           try:
@@ -1864,8 +1864,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 18
-              versionName = "0.11.1"
+              versionCode = 21
+              versionName = "1.1.0"
             }
             signingConfigs.getByName("debug") {
               storeFile = file(System.getProperty("user.home") + "/.android/draft-permanent.p12")
@@ -1975,7 +1975,7 @@ jobs:
           import android.content.Context
           object Prefs {
               // Catalog names: https://draftmeta.com/ru/games/brawl-stars/maps (not a seasonal rotation list)
-              const val DEFAULT_MAPS = "ЗАХВАТ КРИСТАЛЛОВ|Подрыв\nЗАХВАТ КРИСТАЛЛОВ|Роковая шахта\nЗАХВАТ КРИСТАЛЛОВ|Кристальная аркада\nЗАХВАТ КРИСТАЛЛОВ|Двойное дно\nЗАХВАТ КРИСТАЛЛОВ|Сельский клуб\nЗАХВАТ КРИСТАЛЛОВ|Ограбление поезда\nЗАХВАТ КРИСТАЛЛОВ|Открытая местность\nОГРАБЛЕНИЕ|Взятие моста\nОГРАБЛЕНИЕ|Надёжное укрытие\nОГРАБЛЕНИЕ|Горячая кукуруза\nОГРАБЛЕНИЕ|Пит-стоп\nОГРАБЛЕНИЕ|Пороховой каньон\nОГРАБЛЕНИЕ|Ванны\nНОКАУТ|Пылающий феникс\nНОКАУТ|В чистом поле\nНОКАУТ|Ущелье Золотой руки\nНОКАУТ|В ловушке\nНОКАУТ|Первый ход\nБРОУЛБОЛ|Дворовый чемпионат\nБРОУЛБОЛ|Суперпляж\nБРОУЛБОЛ|Пинбол\nБРОУЛБОЛ|Зловредные поля\nБРОУЛБОЛ|Трипл-дриблинг\nГОРЯЧАЯ ЗОНА|Огненное кольцо\nГОРЯЧАЯ ЗОНА|Разделение зон\nГОРЯЧАЯ ЗОНА|Открытая зона\nГОРЯЧАЯ ЗОНА|Параллельная игра\nНАГРАДА ЗА ПОИМКУ|Падающая звезда\nНАГРАДА ЗА ПОИМКУ|Засуха\nНАГРАДА ЗА ПОИМКУ|Укрытие\nНАГРАДА ЗА ПОИМКУ|Бок о бок\nЗАЧИСТКА|Смертельный бой\nЗАЧИСТКА|Истощение\nЗАЧИСТКА|Время летит\nЗАЧИСТКА|Горячий песок"
+              const val DEFAULT_MAPS = "ЗАХВАТ КРИСТАЛЛОВ|Подрыв\nЗАХВАТ КРИСТАЛЛОВ|Роковая шахта\nЗАХВАТ КРИСТАЛЛОВ|Кристальная аркада\nЗАХВАТ КРИСТАЛЛОВ|Двойное дно\nЗАХВАТ КРИСТАЛЛОВ|Сельский клуб\nЗАХВАТ КРИСТАЛЛОВ|Ограбление поезда\nЗАХВАТ КРИСТАЛЛОВ|Открытая местность\nОГРАБЛЕНИЕ|Взятие моста\nОГРАБЛЕНИЕ|Надёжное укрытие\nОГРАБЛЕНИЕ|Горячая кукуруза\nОГРАБЛЕНИЕ|Пит-стоп\nОГРАБЛЕНИЕ|Пороховой каньон\nОГРАБЛЕНИЕ|Ванны\nНОКАУТ|Пылающий феникс\nНОКАУТ|В чистом поле\nНОКАУТ|Ущелье Золотой руки\nНОКАУТ|В ловушке\nНОКАУТ|Первый ход\nБРОУЛБОЛ|Дворовый чемпионат\nБРОУЛБОЛ|Суперпляж\nБРОУЛБОЛ|Пинбол\nБРОУЛБОЛ|В центре внимания\nБРОУЛБОЛ|Зловредные поля\nБРОУЛБОЛ|Трипл-дриблинг\nГОРЯЧАЯ ЗОНА|Огненное кольцо\nГОРЯЧАЯ ЗОНА|Разделение зон\nГОРЯЧАЯ ЗОНА|Открытая зона\nГОРЯЧАЯ ЗОНА|Параллельная игра\nНАГРАДА ЗА ПОИМКУ|Падающая звезда\nНАГРАДА ЗА ПОИМКУ|Засуха\nНАГРАДА ЗА ПОИМКУ|Укрытие\nНАГРАДА ЗА ПОИМКУ|Бок о бок\nЗАЧИСТКА|Смертельный бой\nЗАЧИСТКА|Истощение\nЗАЧИСТКА|Время летит\nЗАЧИСТКА|Горячий песок"
               fun get(c: Context) = c.getSharedPreferences("draft_training",Context.MODE_PRIVATE)
               fun roster(c: Context): Roster {
                   val p=get(c)
@@ -2176,6 +2176,15 @@ jobs:
                   for(i in aa.indices) if(background(aa[i]) && background(bb[i])) { aa[i]=0; bb[i]=0 }
                   return minOf(best,distance(aa,bb)+.012)
               }
+              fun foreground(a:IntArray):IntArray {
+                  if(a.size!=576) return a
+                  val out=a.copyOf(); val seen=BooleanArray(576); val queue=java.util.ArrayDeque<Int>()
+                  fun background(c:Int):Boolean { val r=c shr 16 and 255; val g=c shr 8 and 255; val b=c and 255; return (c ushr 24)<128 || (b>100 && b>r*1.6 && b>g*1.35) || (r>65 && g<45 && b<45) }
+                  fun push(i:Int) { if(!seen[i] && background(a[i])) { seen[i]=true; queue.add(i) } }
+                  for(i in 0..23) { push(i);push(552+i);push(i*24);push(i*24+23) }
+                  while(queue.isNotEmpty()) { val i=queue.removeFirst(); out[i]=0; if(i%24>0) push(i-1); if(i%24<23) push(i+1); if(i>=24) push(i-24); if(i<552) push(i+24) }
+                  return out
+              }
               fun gameRanked(query: IntArray, refs: Map<Long,List<IntArray>>, ban: Boolean): List<PortraitScore> = refs.mapNotNull { (id, samples) ->
                   if(samples.isEmpty()) null else PortraitScore(id,samples.minOf { gameDistance(query,it,ban) })
               }.sortedBy { it.distance }
@@ -2200,6 +2209,40 @@ jobs:
               }
               fun eligible(roster: Set<String>, bans: Set<String>, picks: Set<String>, sequential: Boolean): Set<String> =
                   roster - bans - (if(sequential) picks else emptySet())
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/StatsFeed.kt <<'EOF'
+          package com.draft.helper
+          
+          import java.time.LocalDate
+          import java.time.temporal.ChronoUnit
+          import java.util.Locale
+          
+          data class StatRow(val mode:String,val map:String,val name:String,val wins:Int,val games:Int) {
+              val rate:Double get() = 100.0*(wins+50.0)/(games+100.0)
+          }
+          data class StatsFeed(val date:LocalDate,val source:String,val rows:List<StatRow>) {
+              fun fresh(today:LocalDate=LocalDate.now()):Boolean = ChronoUnit.DAYS.between(date,today) in 0..30
+              fun table(mode:String?,map:String?):Map<String,Double> = rows.filter { it.mode==mode && it.map==map && it.games>=100 }.associate { it.name to it.rate }
+              companion object {
+                  fun parse(text:String,today:LocalDate=LocalDate.now()):StatsFeed {
+                      require(text.length<=2_000_000) { "Файл статистики слишком большой" }
+                      val lines=text.removePrefix("\uFEFF").lineSequence().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }.toList()
+                      require(lines.size in 2..20001) { "Нет строк статистики" }
+                      val header=lines.first().split('|',limit=3)
+                      require(header.size==3 && header[0]=="RANKED_V1" && header[2].isNotBlank() && header[2].length<=160) { "Нужен заголовок RANKED_V1|ГГГГ-ММ-ДД|Источник" }
+                      val date=LocalDate.parse(header[1]); require(!date.isAfter(today)) { "Дата статистики в будущем" }
+                      val rows=lines.drop(1).map { line ->
+                          val p=line.split('|').map { it.trim() }
+                          require(p.size==5 && p[0] in DraftRules.modes && p[1].isNotBlank() && p[2].isNotBlank()) { "Некорректная строка статистики" }
+                          val wins=p[3].toInt(); val games=p[4].toInt()
+                          require(games in 1..100_000_000 && wins in 0..games) { "Некорректная выборка" }
+                          StatRow(p[0],p[1],p[2].uppercase(Locale.ROOT),wins,games)
+                      }
+                      require(rows.distinctBy { Triple(it.mode,it.map,it.name) }.size==rows.size) { "Дубли строк статистики" }
+                      return StatsFeed(date,header[2],rows)
+                  }
+              }
           }
           EOF
           cat > app/src/main/java/com/draft/helper/TrainingAdvisor.kt <<'EOF'
@@ -2228,7 +2271,22 @@ jobs:
               private val safeZone=mapOf("CHUCK" to 58.5,"NORI" to 58.5,"JESSIE" to 58.3,"MELODIE" to 57.5,"EDGAR" to 55.5,"BIBI" to 55.2,"EVE" to 54.6,"MICO" to 54.4,"MR. P" to 54.4,"JUJU" to 54.5,"STARR NOVA" to 54.0,"CARL" to 53.5,"PENNY" to 53.2,"BO" to 53.1,"MEEPLE" to 38.7,"SANDY" to 35.4,"JACKY" to 35.3,"GENE" to 21.7)
               // https://draftmeta.com/ru/games/brawl-stars/maps/hard-rock-mine
               private val rockMine=mapOf("MR. P" to 58.4,"BO" to 57.6,"ASH" to 54.8,"EDGAR" to 54.5,"OLLIE" to 55.1,"BIBI" to 54.3,"RICO" to 54.0,"JANET" to 53.7,"TARA" to 53.5,"SURGE" to 53.1,"ROSA" to 53.3,"DAMIAN" to 53.3,"EL PRIMO" to 52.8,"WENDY" to 40.6,"ANGELO" to 41.9,"COSMO" to 39.5,"NANI" to 37.0)
-              private fun stats(mode: String?, map: String?): Map<String,Double> = when {
+              private val pinball=mapOf("HANK" to 59.4,"BIBI" to 56.2,"WILLOW" to 56.0)
+              private val center=mapOf("JACKY" to 57.2,"BIBI" to 55.1,"ROSA" to 55.2)
+              @Volatile private var feed:StatsFeed?=null
+              fun install(value:StatsFeed?) { feed=value }
+              private fun stats(mode:String?,map:String?):Map<String,Double> {
+                  val current=feed
+                  if(current!=null && current.fresh()) {
+                      val table=current.table(mode,map)
+                      if(table.isNotEmpty()) return table
+                  }
+                  if(java.time.LocalDate.now().isAfter(java.time.LocalDate.of(2026,11,29).plusDays(30))) return emptyMap()
+                  return snapshot(mode,map)
+              }
+              private fun snapshot(mode: String?, map: String?): Map<String,Double> = when {
+                  mode=="БРОУЛБОЛ" && map=="Пинбол" -> pinball
+                  mode=="БРОУЛБОЛ" && map=="В центре внимания" -> center
                   mode=="ОГРАБЛЕНИЕ" && map=="Надёжное укрытие" -> safeZone
                   mode=="ЗАХВАТ КРИСТАЛЛОВ" && map=="Роковая шахта" -> rockMine
                   mode=="ОГРАБЛЕНИЕ" && map=="Взятие моста" -> bridge
@@ -2236,7 +2294,15 @@ jobs:
                   else -> emptyMap()
               }
               fun winRate(mode: String?, map: String?, name: String): Double? = stats(mode,map)[name]
-              fun statsLabel(mode: String?, map: String?): String = when {
+              fun statsLabel(mode:String?,map:String?):String {
+                  val current=feed
+                  if(current!=null && current.fresh() && current.table(mode,map).isNotEmpty()) return "Импорт: ${current.source}, ${current.date}; сглаживание, минимум 100 боёв"
+                  if(java.time.LocalDate.now().isAfter(java.time.LocalDate.of(2026,11,29).plusDays(30))) return "Статистика устарела или отсутствует — только учебная оценка ролей"
+                  return snapshotLabel(mode,map)+(if(current!=null && !current.fresh()) " • Импорт устарел" else "")
+              }
+              private fun snapshotLabel(mode: String?, map: String?): String = when {
+                  mode=="БРОУЛБОЛ" && map=="Пинбол" -> "DraftMeta: Ranked, 1 325 534 боя / 15 дней; только 3 проверенных значения, индекс источника 27.11.2026"
+                  mode=="БРОУЛБОЛ" && map=="В центре внимания" -> "DraftMeta: Ranked, 1 471 915 боёв / 16 дней; только 3 проверенных значения, индекс источника 28.11.2026"
                   mode=="ОГРАБЛЕНИЕ" && map=="Надёжное укрытие" -> "DraftMeta: Ranked, 1 005 016 боёв / 12 дней, частичная выборка; получена 29.11.2026 (кэш источника возможен)"
                   mode=="ЗАХВАТ КРИСТАЛЛОВ" && map=="Роковая шахта" -> "DraftMeta: Ranked, 183 035 боёв / 3 дня, частичная выборка; получена 29.11.2026 (кэш источника возможен)"
                   mode=="ОГРАБЛЕНИЕ" && map=="Взятие моста" -> "DraftMeta: частичная выборка Ranked, 502 159 боёв / 6 дней; получена 29.11.2026"
@@ -2255,7 +2321,9 @@ jobs:
                           "ГОРЯЧАЯ ЗОНА","ЗАХВАТ КРИСТАЛЛОВ" -> if(name in control) add(3,"контроль пространства")
                           "БРОУЛБОЛ" -> if(name in control || name in tanks) add(3,"давление на линии")
                       }
-                      if(map=="Взятие моста" && mode=="ОГРАБЛЕНИЕ" && name in ranged) add(2,"длинные линии карты")
+                      if(map in setOf("Взятие моста","Надёжное укрытие","В чистом поле","Падающая звезда","Открытая зона") && name in ranged) add(2,"длинные линии карты (эвристика)")
+                      if(map in setOf("Пит-стоп","Пинбол","В центре внимания") && (name in throwers || name in tanks)) add(2,"игра около стен (эвристика)")
+                      if(!ban && enemies.isEmpty() && name in control && name !in tanks) add(1,"универсальный контроль при неизвестных врагах")
                   table[name]?.let { wr ->
                       val points=kotlin.math.round((wr-50.0)*.65).toInt().coerceIn(-7,6)
                       add(points,"оценка винрейта карты: ${String.format(java.util.Locale.ROOT,"%.1f",wr)}%")
@@ -2377,6 +2445,7 @@ jobs:
                   val sig=sampleSignature(r.thumbnail,r.area.ban)
                   samples.removeAll { o -> o.optString("group")==group && o.optJSONArray("pixels")?.let { a -> a.length()==sig.size && sig.indices.all { a.optInt(it)==sig[it] } }==true }
                   val same=samples.filter { it.optLong("id")==e.id && it.optString("group")==group }
+                  if(same.any { sample -> sample.optJSONArray("pixels")?.let { values -> values.length()==sig.size && sig.indices.all { i -> values.optInt(i)==sig[i] } }==true }) return
                   if(same.size>=3) samples.remove(same.first())
                   while(samples.size>=240) samples.removeAt(0)
                   val values=JSONArray(); sig.forEach { values.put(it) }
@@ -2415,9 +2484,11 @@ jobs:
               private fun red(c: Int): Boolean = Color.red(c)>150 && Color.green(c)<80 && Color.blue(c)<90
               private fun green(c: Int): Boolean = Color.green(c)>140 && Color.green(c)>Color.red(c)*1.5 && Color.green(c)>Color.blue(c)*1.4
               private fun yellow(c: Int): Boolean = Color.red(c)>195 && Color.green(c)>175 && Color.blue(c)<150
+              private val cachedPicks by lazy { references(false) }
+              private val cachedBans by lazy { references(true) }
               fun scan(b: Bitmap): List<PortraitResult> {
                   require(b.width>b.height && b.width.toDouble()/b.height in 2.15..2.38) { "Нужен горизонтальный скриншот драфта без полей (формат экрана Tecno)." }
-                  val pickRefs=references(false); val banRefs=references(true)
+                  val pickRefs=cachedPicks; val banRefs=cachedBans
                   val gamePicks=gameReferences(false); val gameBans=gameReferences(true)
                   require(pickRefs.size>=2 && banRefs.size>=2) { "Каталог портретов не загрузился при сборке APK." }
                   return areas.mapIndexed { index,a ->
@@ -2442,20 +2513,28 @@ jobs:
                           val local=PortraitMath.gameCandidate(actual)
                           val regular=PortraitMath.candidate(scores)
                           val chosen=if(local!=null && regular!=null && local!=regular && (actual.firstOrNull()?.distance ?: 1.0)>.085) null else local ?: regular
-                          val displayScores=(if(chosen==local && local!=null) actual + scores else scores).distinctBy { it.id }.take(3)
+                          // Additional background-suppressed suggestions are deliberately not auto-confirmed.
+                          val foregroundHints=if(a.ban && chosen==null && !hidden) PortraitMath.ranked(queries.map { PortraitMath.foreground(it) },banRefs).take(4) else emptyList()
+                          val displayScores=(if(chosen==local && local!=null) actual + scores else scores.take(2) + foregroundHints + actual.take(2)).distinctBy { it.id }.take(5)
                           PortraitResult(a,thumb,displayScores,chosen,hidden,marker,highlight,chosen!=null && chosen==local)
                       } finally { if(crop!==b) crop.recycle() }
                   }
               }
-              fun show(activity: Activity, results: List<PortraitResult>, state: DraftState) {
+              fun show(activity: Activity, results: List<PortraitResult>, state: DraftState, previousBans:Set<String> = emptySet(), onBans:((Set<String>)->Unit)? = null) {
                   val content=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL; setPadding(16,12,16,12) }
                   val explanation=TextView(activity).apply { text="Тест на скриншоте. Кандидаты не считаются подтверждёнными пиками. Каталог: ${entries.size}. Можно сохранить правильный образец отдельно от подтверждения действия." }
                   content.addView(explanation)
                   val summary=TextView(activity)
                   content.addView(summary)
                   val confirmed=mutableMapOf<Int,PortraitEntry>()
+                  var carriedBans=emptySet<String>()
                   val taught=mutableMapOf<Int,PortraitEntry>()
+                  val ai=mutableMapOf<Int,PortraitEntry>()
+                  var closed=false
+                  var aiBusy=false
+                  var aiSent=false
                   var format=state.type
+                  var turnOverride=state.myTurn
                   var ownSlot=Prefs.get(context).getInt("own_slot",-1).coerceIn(-1,2)
                   val inferredFormat=PortraitMath.formatHint(state.phase,state.myTurn,results.any { it.area.ban && it.marker },results.count { it.hidden && !it.area.ban },results.take(3).count { it.marker })
                   val formatHint=TextView(activity).apply { text=if(inferredFormat==DraftType.UNKNOWN) "Формат по кадру не установлен" else "Вероятный формат: "+(if(inferredFormat==DraftType.BAN_ALL_PICK) "баны + одновременно" else "баны + по очереди")+". Проверь вручную." }
@@ -2464,32 +2543,77 @@ jobs:
                   var selectedMap=state.map
                   val advice=TextView(activity).apply { textSize=20f; setPadding(0,12,0,12) }
                   content.addView(advice,0)
+                  content.addView(Button(activity).apply {
+                      text="Только рекомендация"
+                      setOnClickListener { AlertDialog.Builder(activity).setTitle("Учебная рекомендация").setMessage(advice.text).setPositiveButton("Закрыть",null).show() }
+                  },1)
                   val updates=mutableListOf<()->Unit>()
                   fun refresh() {
-                      val bans=confirmed.filterKeys { results[it].area.ban }.values.map { it.name }.toSet()
+                      val bans=carriedBans+confirmed.filterKeys { results[it].area.ban }.values.map { it.name }.toSet()
                       val picks=confirmed.filterKeys { !results[it].area.ban }.values.map { it.name }.toSet()
                       val available=PortraitMath.eligible(state.roster.available,bans,picks,format==DraftType.BAN_TURN_PICK)
                       val names=available.sorted().joinToString(", ") { display(it) }
                       val unresolvedBans=results.indices.count { results[it].area.ban && results[it].marker && it !in confirmed }
                       val unresolvedAllies=(0..2).count { it!=ownSlot && results[it].marker && it !in confirmed }
-                      val warning=if(unresolvedBans>0 || unresolvedAllies>0) "\nНе подтверждены: баны $unresolvedBans, союзники $unresolvedAllies. Проверь их перед выводом." else ""
+                      val unresolvedEnemies=(3..5).count { !results[it].hidden && it !in confirmed }
+                      val warning=if(unresolvedBans>0 || unresolvedAllies>0 || unresolvedEnemies>0) "\nПредварительно: не подтверждены баны $unresolvedBans, союзники $unresolvedAllies, видимые враги $unresolvedEnemies." else ""
                       val allies=confirmed.filterKeys { it in 0..2 && it!=ownSlot }.values.map { it.name }.toSet()
                       val enemies=confirmed.filterKeys { it in 3..5 }.values.map { it.name }.toSet()
                       val pool=if(state.phase==Phase.BAN) entries.map { it.name }.toSet()-bans-picks else available
-                      val best=if(format==DraftType.UNKNOWN || format==DraftType.ALL_PICK && state.phase==Phase.BAN || state.phase==Phase.PICK && ownSlot<0 || confirmed.containsKey(ownSlot) && state.phase==Phase.PICK) null else TrainingAdvisor.rank(selectedMode,selectedMap,pool,allies,enemies,state.phase==Phase.BAN).firstOrNull()
+                      val best=if(bans.intersect(picks).isNotEmpty() || format==DraftType.UNKNOWN || format==DraftType.ALL_PICK && state.phase==Phase.BAN || state.phase==Phase.PICK && ownSlot<0 || format==DraftType.BAN_TURN_PICK && state.phase==Phase.PICK && turnOverride!=true || confirmed.containsKey(ownSlot) && state.phase==Phase.PICK) null else TrainingAdvisor.rank(selectedMode,selectedMap,pool,allies,enemies,state.phase==Phase.BAN).firstOrNull()
                       advice.text=when {
+                          bans.intersect(picks).isNotEmpty() -> "Проверь подтверждения: один боец одновременно забанен и выбран."
                           format==DraftType.UNKNOWN -> "Тренировка: выбери формат драфта."
                           format==DraftType.ALL_PICK && state.phase==Phase.BAN -> "Формат без банов не соответствует этому экрану."
                           state.phase==Phase.PICK && ownSlot<0 -> "Тренировка: укажи свой слот."
                           state.phase==Phase.PICK && confirmed.containsKey(ownSlot) -> "Твой пик уже подтверждён. Для сравнения другого варианта сними подтверждение."
+                          format==DraftType.BAN_TURN_PICK && state.phase==Phase.PICK && turnOverride==false -> "ОЖИДАНИЕ — чужой ход"
+                          format==DraftType.BAN_TURN_PICK && state.phase==Phase.PICK && turnOverride==null -> "Уточни очередь выбора"
                           best==null -> "Недостаточно данных для учебной рекомендации. Проверь карту и ростер."
                           else -> (if(state.phase==Phase.BAN) "Учебный бан: " else if(ownSlot in 0..2 && results[ownSlot].marker) "Учебная альтернатива пику: " else "Учебный пик: ")+display(best.name)+"\n"+best.reasons.joinToString(" • ")+"\nУчебная оценка, не гарантия победы."+warning
                       }
                       summary.text="Карта: ${selectedMap ?: "?"} • ${selectedMode ?: "?"}\n"+DraftRules.heading(state.copy(mode=selectedMode,map=selectedMap))+" • ${state.timer?.let { "$it с" } ?: "таймер ?"}\n"+
                           "Баны: ${bans.sorted().joinToString(", ") { display(it) }.ifBlank { "не подтверждены" }}\nПики: ${picks.sorted().joinToString(", ") { display(it) }.ifBlank { "не подтверждены" }}\n"+
                           (if(state.roster.available.isEmpty()) "Ростер пуст: загрузи профиль API или восстанови копию.\n" else "Доступно по известным ограничениям: ${available.size} из ${state.roster.available.size}\n"+(if(diag) "$names\n" else ""))+
-                          (if(format==DraftType.UNKNOWN) "Формат неизвестен: занятые пики не исключены.\n" else "")+"Личных образцов: ${sampleArray().length()}\n"+TrainingAdvisor.statsLabel(selectedMode,selectedMap)+". Автообновления нет."
+                          (if(format==DraftType.UNKNOWN) "Формат неизвестен: занятые пики не исключены.\n" else "")+"Личных образцов: ${sampleArray().length()}\n"+TrainingAdvisor.statsLabel(selectedMode,selectedMap)
                   }
+                  val aiStatus=TextView(activity).apply { text="Gemini: проверка неизвестных портретов по запросу" }
+                  content.addView(aiStatus,2)
+                  content.addView(Button(activity).apply {
+                      text="Проверить неизвестных через Gemini"
+                      setOnClickListener {
+                          if(aiBusy || aiSent) return@setOnClickListener
+                          val session=GeminiPortraits.session()
+                          if(session==null) { GeminiPortraits.settings(activity); return@setOnClickListener }
+                          val targets=results.mapIndexedNotNull { i,r -> if(!r.hidden && r.candidate==null && i !in taught && i !in confirmed) i to r.thumbnail else null }
+                          if(targets.isEmpty()) { aiStatus.text="Нет неизвестных открытых портретов"; return@setOnClickListener }
+                          AlertDialog.Builder(activity).setTitle("Проверить через ${session.model}?")
+                              .setMessage("Google получит ${targets.size} вырезанных портретов из сохранённого кадра и список имён бойцов. Не отправляются целый скриншот, профиль или ключ Brawl Stars. Используй Free tier без биллинга. Ответы нужно проверить вручную.")
+                              .setNegativeButton("Отмена",null).setPositiveButton("Отправить") { _,_->
+                                  if(closed || aiBusy || aiSent) return@setPositiveButton
+                                  val catalog=entries.map { it.name }.toSet()
+                                  val ids=targets.map { it.first }.toSet()
+                                  val body=try { GeminiPortraits.payload(targets,catalog) } catch(e:Exception) { aiStatus.text="Не удалось подготовить портреты"; return@setPositiveButton }
+                                  aiBusy=true; aiSent=true; isEnabled=false; aiStatus.text="Gemini: проверяю ${targets.size} портретов…"
+                                  Thread {
+                                      val response=runCatching { GeminiPortraits.request(session,body,ids,catalog) }
+                                      activity.runOnUiThread {
+                                          if(!closed && !activity.isDestroyed && !activity.isFinishing) {
+                                              aiBusy=false
+                                              response.onSuccess { answers ->
+                                                  for((i,name) in answers) entries.firstOrNull { it.name==name }?.let { if(i !in taught && i !in confirmed) ai[i]=it }
+                                                  aiStatus.text="Gemini: кандидатов ${ai.size} из ${targets.size}. Проверь имена; неизвестные оставлены без ответа."
+                                                  updates.forEach { it() }; refresh()
+                                              }.onFailure { e ->
+                                                  val message=e.message.orEmpty()
+                                                  aiStatus.text="Gemini: "+(if(message.startsWith("HTTP ") || message.startsWith("Gemini не") || message.startsWith("Ответ Gemini")) message else "ошибка соединения или формата ответа")+". Локальный анализ работает. Для повтора открой кадр заново."
+                                              }
+                                          }
+                                      }
+                                  }.start()
+                              }.show()
+                      }
+                  },3)
                   val formatOptions=listOf(DraftType.UNKNOWN,DraftType.ALL_PICK,DraftType.BAN_ALL_PICK,DraftType.BAN_TURN_PICK)
                   val selector=Spinner(activity)
                   selector.adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,listOf("Формат неизвестен","Одновременно без банов","Баны + одновременно","Баны + по очереди"))
@@ -2499,6 +2623,14 @@ jobs:
                       override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { format=formatOptions[position]; Prefs.get(context).edit().putString("type",format.name).apply(); refresh() }
                   }
                   content.addView(selector)
+                  if(previousBans.isNotEmpty()) content.addView(CheckBox(activity).apply {
+                      text="Тот же драфт: перенести ранее подтверждённые баны (${previousBans.size})"
+                      setOnCheckedChangeListener { _,checked -> carriedBans=if(checked) previousBans else emptySet(); refresh() }
+                  })
+                  if(onBans!=null) content.addView(Button(activity).apply {
+                      text="Сохранить подтверждённые баны для следующего кадра"
+                      setOnClickListener { onBans.invoke(carriedBans+confirmed.filterKeys { results[it].area.ban }.values.map { it.name }.toSet()); Toast.makeText(activity,"Баны сохранены для этой записи",Toast.LENGTH_SHORT).show() }
+                  })
                   content.addView(formatHint)
                   content.addView(Button(activity).apply {
                       text="Уточнить карту и режим"
@@ -2525,11 +2657,19 @@ jobs:
                       override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { ownSlot=position-1; Prefs.get(context).edit().putInt("own_slot",ownSlot).apply(); refresh() }
                   }
                   content.addView(own)
+                  val turnSelector=Spinner(activity)
+                  turnSelector.adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,listOf("Очередь неизвестна","Мой ход","Чужой ход"))
+                  turnSelector.setSelection(when(turnOverride){true->1;false->2;null->0})
+                  turnSelector.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+                      override fun onNothingSelected(parent:AdapterView<*>?) {}
+                      override fun onItemSelected(parent:AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { turnOverride=when(position){1->true;2->false;else->null}; refresh() }
+                  }
+                  content.addView(turnSelector)
                   content.addView(Button(activity).apply {
                       text="Проверить и подтвердить отмеченных кандидатов"
                       setOnClickListener {
                           val candidates=results.mapIndexedNotNull { i,r ->
-                              if(r.hidden || !r.marker || i==ownSlot || i in confirmed) null else (taught[i] ?: r.candidate?.let { byId[it] })?.let { i to it }
+                              if(r.hidden || !r.marker || i==ownSlot || i in confirmed) null else (taught[i] ?: r.candidate?.let { byId[it] } ?: ai[i])?.let { i to it }
                           }
                           if(candidates.isEmpty()) Toast.makeText(activity,"Нет новых отмеченных кандидатов",Toast.LENGTH_SHORT).show()
                           else AlertDialog.Builder(activity).setTitle("Проверь каждое имя и действие").setMessage(candidates.joinToString("\n") { (i,e) -> results[i].area.label+": "+display(e.name) }+"\nПодтверждай только если все действия завершены. Верные портреты будут сохранены для обучения.").setNegativeButton("Отмена",null).setPositiveButton("Все верно") { _,_-> candidates.forEach { (i,e) -> confirmed[i]=e; saveSample(results[i],e); taught[i]=e }; updates.forEach { it() }; refresh() }.show()
@@ -2542,8 +2682,8 @@ jobs:
                       val col=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f) }
                       val text=TextView(activity)
                       fun update() {
-                          val first=taught[index] ?: r.candidate?.let { byId[it] }
-                          val guess=if(r.hidden) "Скрытый слот?" else first?.let { "Кандидат: ${display(it.name)}"+(if(r.learned || index in taught) " (игровой образец)" else "") } ?: "Не распознано"
+                          val first=taught[index] ?: r.candidate?.let { byId[it] } ?: ai[index]
+                          val guess=if(r.hidden) "Скрытый слот?" else first?.let { "Кандидат: ${display(it.name)}"+(if(r.learned || index in taught) " (игровой образец)" else if(index in ai && r.candidate==null) " (Gemini, проверь)" else "") } ?: "Не распознано"
                           val evidence=if(r.marker) (if(r.area.ban) "\nКрасный маркер" else "\nЗелёный маркер") else ""
                           val active=if(r.highlight) "\nЖёлтая рамка (выделение)" else ""
                           val options=if(r.hidden || !Prefs.get(context).getBoolean("diag",false)) "" else r.scores.joinToString(" / ") { sc -> "${byId[sc.id]?.let { display(it.name) } ?: sc.id}: ${String.format(Locale.ROOT,"%.2f",sc.distance)}" }
@@ -2554,7 +2694,7 @@ jobs:
                           this.text="Уточнить / обучить"
                           isEnabled=!r.hidden
                           setOnClickListener {
-                              val suggested=r.scores.mapNotNull { byId[it.id] }
+                              val suggested=listOfNotNull(ai[index])+r.scores.mapNotNull { byId[it.id] }
                               val choices=(suggested+entries.sortedBy { it.name }).distinctBy { it.id }
                               val labels=(listOf("Неизвестно / пусто / не подтверждено")+choices.map { "${display(it.name)} (${it.name})" }).toTypedArray()
                               val chooser=LinearLayout(activity).apply { orientation=LinearLayout.VERTICAL; setPadding(12,8,12,8) }
@@ -2572,7 +2712,7 @@ jobs:
                               list.setOnItemClickListener { _,_,position,_ ->
                                   val which=labels.indexOf(adapter.getItem(position)); picker.dismiss()
                                   if(which<0) return@setOnItemClickListener
-                                  if(which==0) { confirmed.remove(index); taught.remove(index); update(); refresh() }
+                                  if(which==0) { confirmed.remove(index); taught.remove(index); ai.remove(index); update(); refresh() }
                                   else {
                                       val e=choices[which-1]
                                       AlertDialog.Builder(activity).setTitle(display(e.name)).setItems(arrayOf("Только запомнить портрет","Подтвердить бан / пик для этого теста","Запомнить портрет и подтвердить действие")) { _, action ->
@@ -2589,8 +2729,254 @@ jobs:
                   }
                   val scroll=ScrollView(activity).apply { addView(content) }
                   AlertDialog.Builder(activity).setTitle("Распознавание портретов (тест)").setView(scroll).setPositiveButton("Закрыть",null).create().apply {
-                      setOnDismissListener { results.forEach { it.thumbnail.recycle() } }; show()
+                      setOnDismissListener { closed=true; results.forEach { it.thumbnail.recycle() } }; show()
                   }
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/RecordingPlan.kt <<'EOF'
+          package com.draft.helper
+          object RecordingPlan {
+              fun times(duration: Long): List<Long> {
+                  require(duration > 0) { "Видео без длительности" }
+                  val step=maxOf(2000L,(duration-1)/24+1)
+                  return generateSequence(0L) { it+step }.takeWhile { it<duration }.take(24).toList()
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/RecordingReview.kt <<'EOF'
+          package com.draft.helper
+
+          import android.content.Context
+          import android.graphics.Bitmap
+          import android.media.MediaMetadataRetriever
+          import android.net.Uri
+
+          data class RecordedFrame(val ms: Long, val observation: Observation)
+          data class RecordedReview(val duration: Long, val interval: Long, val frames: List<RecordedFrame>)
+          object RecordingReview {
+              private fun frame(r: MediaMetadataRetriever, ms: Long): Bitmap? {
+                  val raw=r.getFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST) ?: return null
+                  if(raw.width<=1536) return raw
+                  return try { Bitmap.createScaledBitmap(raw,1536,(raw.height.toDouble()*1536/raw.width).toInt().coerceAtLeast(1),true) }
+                  finally { raw.recycle() }
+              }
+              fun scan(context: Context, uri: Uri, progress: (Int,Int)->Unit): RecordedReview {
+                  val r=MediaMetadataRetriever()
+                  try {
+                      r.setDataSource(context,uri)
+                      val duration=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: error("Не удалось прочитать длительность")
+                      require(duration in 1..900000L) { "Выбери запись драфта до 15 минут" }
+                      val times=RecordingPlan.times(duration)
+                      val engine=ScreenOcr(context)
+                      val out=mutableListOf<RecordedFrame>()
+                      try {
+                          times.forEachIndexed { index,ms ->
+                              if(Thread.currentThread().isInterrupted) error("Анализ остановлен")
+                              progress(index+1,times.size)
+                              val b=frame(r,ms)
+                              if(b!=null) try {
+                                  if(b.width>b.height && b.width.toDouble()/b.height in 2.15..2.38) {
+                                      val o=engine.read(b,b.width,b.height,Prefs.maps(context))
+                                      if(o.phase==Phase.BAN || o.phase==Phase.PICK || o.phase==Phase.FINAL_PREPARATION) out.add(RecordedFrame(ms,o))
+                                  }
+                              } finally { b.recycle() }
+                          }
+                      } finally { engine.close() }
+                      return RecordedReview(duration,maxOf(2000L,(duration-1)/24+1),out)
+                  } finally { r.release() }
+              }
+              fun readFrame(context: Context, uri: Uri, ms: Long): Bitmap {
+                  val r=MediaMetadataRetriever()
+                  try { r.setDataSource(context,uri); return frame(r,ms) ?: error("Кадр недоступен") }
+                  finally { r.release() }
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/StatsStorage.kt <<'EOF'
+          package com.draft.helper
+          import android.content.Context
+          import java.net.URL
+          import javax.net.ssl.HttpsURLConnection
+          
+          object StatsStorage {
+              private const val KEY="ranked_feed_v1"
+              fun load(c:Context) { TrainingAdvisor.install(Prefs.get(c).getString(KEY,null)?.let { runCatching { StatsFeed.parse(it) }.getOrNull() }) }
+              fun read(input:java.io.InputStream):String {
+                  val data=java.io.ByteArrayOutputStream(); val buf=ByteArray(8192)
+                  while(true) { val n=input.read(buf); if(n<0) break; data.write(buf,0,n); require(data.size()<=2_000_000) { "Файл превышает 2 МБ" } }
+                  return data.toString("UTF-8")
+              }
+              fun save(c:Context,raw:String):StatsFeed {
+                  val next=StatsFeed.parse(raw)
+                  require(next.fresh()) { "Статистика старше 30 дней" }
+                  require(next.rows.any { it.games>=100 }) { "Нет выборок от 100 боёв" }
+                  val old=Prefs.get(c).getString(KEY,null)?.let { runCatching { StatsFeed.parse(it) }.getOrNull() }
+                  require(old==null || !next.date.isBefore(old.date)) { "Новая статистика старее сохранённой" }
+                  Prefs.get(c).edit().putString(KEY,raw).apply(); TrainingAdvisor.install(next); return next
+              }
+              fun fetch(c:Context,address:String):StatsFeed {
+                  val url=URL(address); require(url.protocol=="https" && url.userInfo==null && url.host.isNotBlank()) { "Только HTTPS без логина и пароля" }
+                  val conn=url.openConnection() as HttpsURLConnection
+                  try {
+                      conn.instanceFollowRedirects=false; conn.connectTimeout=10000; conn.readTimeout=15000
+                      conn.setRequestProperty("Accept","text/plain")
+                      require(conn.responseCode==200) { "HTTP ${conn.responseCode}" }
+                      return save(c,conn.inputStream.use { read(it) })
+                  } finally { conn.disconnect() }
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/PracticeRules.kt <<'EOF'
+          package com.draft.helper
+          
+          data class PracticeState(val type:DraftType,val phase:Phase,val mode:String?,val map:String?,val roster:Set<String>,val bans:Set<String>,val allies:Set<String>,val enemies:Set<String>,val ownPicked:Boolean,val myTurn:Boolean?)
+          object PracticeRules {
+              fun eligible(s:PracticeState):Set<String> = s.roster-s.bans-(if(s.type==DraftType.BAN_TURN_PICK) s.allies+s.enemies else emptySet())
+              fun valid(s:PracticeState):Boolean = s.type!=DraftType.UNKNOWN && s.mode!=null && !s.map.isNullOrBlank() && s.allies.size<=2 && s.enemies.size<=3 && s.bans.size<=6 && !(s.type==DraftType.ALL_PICK && (s.bans.isNotEmpty() || s.phase==Phase.BAN)) && (s.type!=DraftType.BAN_TURN_PICK || s.allies.intersect(s.enemies).isEmpty()) && (s.allies+s.enemies).intersect(s.bans).isEmpty()
+              fun choices(s:PracticeState,catalog:Set<String>):List<TrainingChoice> {
+                  if(!valid(s) || s.phase !in listOf(Phase.BAN,Phase.PICK) || s.myTurn==false || s.phase==Phase.PICK && s.ownPicked) return emptyList()
+                  if(s.type==DraftType.BAN_TURN_PICK && s.phase==Phase.PICK && s.myTurn!=true) return emptyList()
+                  val pool=if(s.phase==Phase.BAN) catalog-s.bans-s.allies-s.enemies else eligible(s)
+                  return TrainingAdvisor.rank(s.mode,s.map,pool,s.allies,s.enemies,s.phase==Phase.BAN)
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/PracticeScreen.kt <<'EOF'
+          package com.draft.helper
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.widget.*
+          
+          object PracticeScreen {
+              fun show(a:Activity) {
+                  val entries=PortraitLab(a).entries.sortedBy { it.name }; val catalog=entries.map { it.name }.toSet()
+                  val root=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL; setPadding(20,16,20,16) }
+                  val formats=listOf(DraftType.ALL_PICK,DraftType.BAN_ALL_PICK,DraftType.BAN_TURN_PICK)
+                  val phases=listOf(Phase.BAN,Phase.PICK,Phase.FINAL_PREPARATION)
+                  fun spinner(items:List<String>):Spinner = Spinner(a).apply { adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,items); root.addView(this) }
+                  fun label(t:String) { root.addView(TextView(a).apply { text=t }) }
+                  label("Учебная сессия: вводи только подтверждённые действия. Скрытых врагов оставляй пустыми.")
+                  val answer=TextView(a).apply { textSize=26f }; root.addView(answer)
+                  val type=spinner(listOf("Без банов / одновременно","Баны / одновременно","Баны / по очереди")); type.setSelection(formats.indexOf(Prefs.type(a)).coerceAtLeast(0))
+                  val phase=spinner(listOf("Баны","Пики","Подготовка")); phase.setSelection(1)
+                  val mode=spinner(DraftRules.modes); val map=spinner(listOf("Выбери карту")); var maps=emptyList<String>()
+                  val turn=spinner(listOf("Очередь неизвестна","Мой ход","Чужой ход"))
+                  val own=CheckBox(a).apply { text="Мой пик уже подтверждён" }; root.addView(own)
+                  val bans=linkedSetOf<String>(); val allies=linkedSetOf<String>(); val enemies=linkedSetOf<String>()
+                  fun state()=PracticeState(formats[type.selectedItemPosition.coerceAtLeast(0)],phases[phase.selectedItemPosition.coerceAtLeast(0)],DraftRules.modes.getOrNull(mode.selectedItemPosition),maps.getOrNull(map.selectedItemPosition),Prefs.roster(a).available,bans.toSet(),allies.toSet(),enemies.toSet(),own.isChecked,when(turn.selectedItemPosition){1->true;2->false;else->null})
+                  fun refresh() {
+                      val s=state(); val best=PracticeRules.choices(s,catalog).firstOrNull()
+                      answer.text=when {
+                          !PracticeRules.valid(s) -> "Проверь карту и состав"
+                          s.phase==Phase.FINAL_PREPARATION || s.ownPicked && s.phase==Phase.PICK -> "ВЫБОР ЗАВЕРШЁН"
+                          s.myTurn==false || s.type==DraftType.BAN_TURN_PICK && s.phase==Phase.PICK && s.myTurn!=true -> "ОЖИДАНИЕ"
+                          best==null -> "Недостаточно данных / ростер"
+                          else -> (if(s.phase==Phase.BAN) "ЗАБАНЬ\n" else "ВЫБИРАЙ\n")+PortraitLab.display(best.name)+"\nУчебная оценка"
+                      }
+                  }
+                  fun listener(action:()->Unit)=object:AdapterView.OnItemSelectedListener {
+                      override fun onNothingSelected(parent:AdapterView<*>?) {}
+                      override fun onItemSelected(parent:AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { action() }
+                  }
+                  fun updateMaps() { maps=Prefs.maps(a)[DraftRules.modes[mode.selectedItemPosition.coerceAtLeast(0)]] ?: emptyList(); map.adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,maps.ifEmpty { listOf("Нет карт") }); refresh() }
+                  mode.onItemSelectedListener=listener { updateMaps() }; listOf(type,phase,map,turn).forEach { it.onItemSelectedListener=listener { refresh() } }; own.setOnCheckedChangeListener { _,_->refresh() }
+                  val buttons=mutableListOf<()->Unit>()
+                  fun picker(title:String,set:MutableSet<String>,limit:Int) {
+                      val b=Button(a); root.addView(b)
+                      fun update() { b.text="$title (${set.size}): "+set.joinToString(", ") { PortraitLab.display(it) } }
+                      buttons.add { update() }; update()
+                      b.setOnClickListener {
+                          val names=entries.map { it.name }; val flags=BooleanArray(names.size) { names[it] in set }
+                          AlertDialog.Builder(a).setTitle(title).setMultiChoiceItems(names.map { "${PortraitLab.display(it)} ($it)" }.toTypedArray(),flags) { _,i,on -> flags[i]=on }.setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_->
+                              val selected=names.filterIndexed { i,_->flags[i] }; if(selected.size>limit) Toast.makeText(a,"Максимум $limit",Toast.LENGTH_SHORT).show() else { set.clear(); set.addAll(selected); update(); refresh() }
+                          }.show()
+                      }
+                  }
+                  picker("Баны",bans,6); picker("Союзники (без меня)",allies,2); picker("Видимые противники",enemies,3)
+                  root.addView(Button(a).apply { text="Новый драфт / сброс"; setOnClickListener { bans.clear();allies.clear();enemies.clear();own.isChecked=false;turn.setSelection(0);buttons.forEach { it() };refresh() } })
+                  root.addView(Button(a).apply { text="Почему этот выбор?"; setOnClickListener { val s=state(); val best=PracticeRules.choices(s,catalog).firstOrNull(); AlertDialog.Builder(a).setTitle("Диагностика").setMessage((best?.reasons?.joinToString("\n") ?: "Нет рекомендации")+"\n"+TrainingAdvisor.statsLabel(s.mode,s.map)+"\nДоступно: ${PracticeRules.eligible(s).size}").setPositiveButton("Закрыть",null).show() } })
+                  updateMaps()
+                  AlertDialog.Builder(a).setTitle("Тренировочный драфт").setView(ScrollView(a).apply { addView(root) }).setPositiveButton("Закрыть",null).show()
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/GeminiPortraits.kt <<'EOF'
+          package com.draft.helper
+          
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.graphics.Bitmap
+          import android.util.Base64
+          import android.widget.*
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.ByteArrayOutputStream
+          import java.net.URL
+          import java.util.Locale
+          import javax.net.ssl.HttpsURLConnection
+          
+          // Personal prototype only: never embed a shared key in the APK or backups.
+          object GeminiPortraits {
+              private var sessionKey = ""
+              private var model = "gemini-3.8-flash"
+              private val models = listOf("gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash")
+              data class Session(val key:String,val model:String)
+              fun session():Session? = sessionKey.takeIf { it.isNotBlank() }?.let { Session(it,model) }
+              fun settings(a:Activity) {
+                  val layout=LinearLayout(a).apply { orientation=LinearLayout.VERTICAL; setPadding(24,12,24,12) }
+                  val field=EditText(a).apply { hint="API-ключ Gemini"; setSingleLine(true); inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(sessionKey) }
+                  val choice=Spinner(a).apply { adapter=ArrayAdapter(a,android.R.layout.simple_spinner_dropdown_item,models); setSelection(models.indexOf(model).coerceAtLeast(0)) }
+                  layout.addView(field); layout.addView(choice)
+                  layout.addView(TextView(a).apply { text="Ключ только в памяти приложения до завершения процесса. Не добавляй его в GitHub. Используй проект Free tier без биллинга. Запросы могут быть ограничены квотой. Google получает вырезанные портреты при явном запуске проверки." })
+                  val dialog=AlertDialog.Builder(a).setTitle("Gemini / API").setView(layout).setNegativeButton("Отмена",null).setNeutralButton("Очистить") { _,_-> sessionKey="" }.setPositiveButton("Сохранить",null).create()
+                  dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                      val key=field.text.toString().trim()
+                      if(key.isBlank() || key.any { it.isWhitespace() } || key.length>512) { field.error="Вставь API-ключ целиком" }
+                      else { sessionKey=key; model=models[choice.selectedItemPosition.coerceAtLeast(0)]; dialog.dismiss(); Toast.makeText(a,"Ключ сохранён на сеанс. Проверь на скриншоте.",Toast.LENGTH_LONG).show() }
+                  } }; dialog.show()
+              }
+              fun payload(slots:List<Pair<Int,Bitmap>>,catalog:Set<String>):String {
+                  require(slots.isNotEmpty() && slots.size<=12 && slots.map { it.first }.distinct().size==slots.size && catalog.isNotEmpty())
+                  val parts=JSONArray().put(JSONObject().put("text", "Identify Brawl Stars brawler portraits in saved draft screenshots. Each image follows its numbered slot. The red crossed-out mark is a ban icon, not part of the character. Use only exact names from the allowed catalog, or UNKNOWN if unsure. Do not infer hidden slots, picks or bans. Return a JSON object with property results, an array of objects with integer slot and string name. One object per supplied slot. No other text. Allowed names: "+catalog.sorted().joinToString(", ")))
+                  for((i,b) in slots) {
+                      val bytes=ByteArrayOutputStream(); check(b.compress(Bitmap.CompressFormat.PNG,100,bytes)) { "Не удалось подготовить портрет" }
+                      parts.put(JSONObject().put("text","Slot $i"))
+                      parts.put(JSONObject().put("inline_data",JSONObject().put("mime_type","image/png").put("data",Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP))))
+                  }
+                  return JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",parts))).put("generationConfig",JSONObject().put("responseMimeType","application/json").put("maxOutputTokens",4096)).toString()
+              }
+              fun validate(raw:String,slots:Set<Int>,catalog:Set<String>):Map<Int,String> {
+                  val rows=JSONObject(raw).getJSONArray("results")
+                  require(rows.length()<=slots.size) { "Некорректное число ответов Gemini" }
+                  val seen=mutableSetOf<Int>(); val out=mutableMapOf<Int,String>()
+                  for(i in 0 until rows.length()) {
+                      val row=rows.getJSONObject(i); val number=row.opt("slot")
+                      if(number !is Number) continue
+                      val slot=number.toInt()
+                      if(number.toDouble()!=slot.toDouble() || slot !in slots) continue
+                      if(!seen.add(slot)) { out.remove(slot); continue }
+                      val name=(row.opt("name") as? String)?.trim()?.uppercase(Locale.ROOT) ?: continue
+                      if(name!="UNKNOWN" && name in catalog) out[slot]=name
+                  }
+                  return out
+              }
+              fun request(s:Session,body:String,slots:Set<Int>,catalog:Set<String>):Map<Int,String> {
+                  require(s.model in models)
+                  val connection=URL("https://generativelanguage.googleapis.com/v1beta/models/${s.model}:generateContent").openConnection() as HttpsURLConnection
+                  try {
+                      connection.requestMethod="POST"; connection.instanceFollowRedirects=false; connection.connectTimeout=15000; connection.readTimeout=60000; connection.doOutput=true
+                      connection.setRequestProperty("x-goog-api-key",s.key); connection.setRequestProperty("Content-Type","application/json; charset=utf-8")
+                      val bytes=body.toByteArray(Charsets.UTF_8); connection.setFixedLengthStreamingMode(bytes.size); connection.outputStream.use { it.write(bytes) }
+                      val code=connection.responseCode
+                      check(code==200) { when(code) {400->"HTTP 400: проверь ключ и модель";401,403->"HTTP $code: ключ или доступ к модели отклонён";404->"HTTP 404: выбери другую модель в настройках Gemini";429->"HTTP 429: лимит запросов / квота. Проверь Free tier в AI Studio";503->"HTTP 503: Gemini временно недоступна";else->"HTTP $code: ошибка Gemini"} }
+                      val response=connection.inputStream.use { StatsStorage.read(it) }
+                      val candidate=JSONObject(response).optJSONArray("candidates")?.optJSONObject(0) ?: error("Gemini не вернула ответ")
+                      check(candidate.optString("finishReason")=="STOP") { "Ответ Gemini не завершён" }
+                      val parts=candidate.optJSONObject("content")?.optJSONArray("parts") ?: error("Gemini не вернула текст")
+                      val text=(0 until parts.length()).mapNotNull { parts.optJSONObject(it) }.filter { !it.optBoolean("thought",false) }.joinToString("") { it.optString("text", "") }.trim()
+                      return validate(text,slots,catalog)
+                  } finally { connection.disconnect() }
               }
           }
           EOF
@@ -2614,12 +3000,16 @@ jobs:
               private val worker = Executors.newSingleThreadExecutor()
               private lateinit var result: TextView
               private lateinit var count: TextView
+              private var lastReview:Pair<Uri,RecordedReview>?=null
+              private var carried:Set<String> = emptySet()
+              private var carriedAt:Long=-1
+              private var carriedKey:Pair<String?,String?>?=null
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
                   val scroll=ScrollView(this).apply { addView(root) }
                   fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
-                  root.addView(TextView(this).apply { text="Draft Helper v0.11.1"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Draft Helper v1.1.0"; textSize=24f })
                   root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
                   button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
                   button("2. Захват экрана для теста OCR") {
@@ -2635,6 +3025,15 @@ jobs:
                       stopService(Intent(this,OverlayService::class.java))
                       startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },102)
                   }
+                  button("Анализ сохранённой записи драфта") {
+                      stopService(Intent(this,OverlayService::class.java))
+                      startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="video/*"; addCategory(Intent.CATEGORY_OPENABLE) },105)
+                  }
+                  button("Последняя запись: выбрать другой кадр") { lastReview?.let { showReview(it.first,it.second) } ?: Toast.makeText(this,"Сначала открой запись",Toast.LENGTH_SHORT).show() }
+                  button("Gemini / API-ключ") { GeminiPortraits.settings(this) }
+                  button("Тренировочный драфт вручную") { PracticeScreen.show(this) }
+                  button("Статистика: источник / обновить") { statsDialog() }
+                  button("Подпись и версия APK") { signingInfo() }
                   count=TextView(this); root.addView(count); refreshCount()
                   button("Мой профиль / API") { profileDialog() }
                   button("Мои бойцы / сезонные") { rosterDialog() }
@@ -2661,6 +3060,9 @@ jobs:
                   root.addView(Switch(this).apply { text="Диагностика OCR"; isChecked=Prefs.get(this@MainActivity).getBoolean("diag",false); setOnCheckedChangeListener { _, checked -> Prefs.get(this@MainActivity).edit().putBoolean("diag",checked).apply() } })
                   result=TextView(this).apply { text="ОЖИДАНИЕ"; textSize=18f }; root.addView(result)
                   setContentView(scroll)
+                  StatsStorage.load(this)
+                  val source=Prefs.get(this).getString("stats_url", "") ?: ""
+                  if(source.isNotBlank() && System.currentTimeMillis()-Prefs.get(this).getLong("stats_checked",0L)>86400000L) refreshStats(source,false)
                   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),1)
               }
               private var sessionApiKey = ""
@@ -2740,16 +3142,84 @@ jobs:
                   val p=Prefs.get(this); val a=EditText(this).apply { setText(p.getString("maps",Prefs.DEFAULT_MAPS)); minLines=4 }
                   AlertDialog.Builder(this).setTitle("Одна карта на строку: РЕЖИМ|Карта").setView(a).setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_-> p.edit().putString("maps",a.text.toString()).apply() }.show()
               }
+              @Suppress("DEPRECATION")
+              private fun signingInfo() {
+                  try {
+                      val info=if(Build.VERSION.SDK_INT>=28) packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES) else packageManager.getPackageInfo(packageName,android.content.pm.PackageManager.GET_SIGNATURES)
+                      val signers=if(Build.VERSION.SDK_INT>=28) info.signingInfo?.apkContentsSigners else info.signatures
+                      val fingerprints=signers?.joinToString("\n") { sig -> java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) } } ?: "Недоступно"
+                      val body="Пакет: $packageName\nВерсия: ${info.versionName} (${info.versionCode})\nSHA-256 сертификата:\n$fingerprints"
+                      val field=TextView(this).apply { text=body; setPadding(20,16,20,16); setTextIsSelectable(true) }
+                      AlertDialog.Builder(this).setTitle("Подпись APK").setView(field).setPositiveButton("Закрыть",null).show()
+                  } catch(e:Exception) { result.text="Ошибка диагностики: ${e.message}" }
+              }
+              private fun refreshStats(url:String,visible:Boolean) {
+                  if(visible) result.text="Обновляю статистику…"
+                  worker.execute {
+                      Prefs.get(this).edit().putLong("stats_checked",System.currentTimeMillis()).apply()
+                      try { val f=StatsStorage.fetch(this,url); runOnUiThread { if(!isDestroyed) result.text="Статистика: ${f.rows.size} строк, ${f.date}" } }
+                      catch(e:Exception) { runOnUiThread { if(!isDestroyed && visible) result.text="Ошибка источника: ${e.message}. Сохранённые данные не изменены." } }
+                  }
+              }
+              private fun statsDialog() {
+                  val field=EditText(this).apply { hint="HTTPS URL файла RANKED_V1"; setSingleLine(true); setText(Prefs.get(this@MainActivity).getString("stats_url","")) }
+                  val body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(20,12,20,12); addView(TextView(this@MainActivity).apply { text="Необязательный доверенный источник рейтинговой статистики. При заданном URL проверка раз в сутки при открытии приложения. Формат: RANKED_V1|ГГГГ-ММ-ДД|Источник, затем строки РЕЖИМ|Карта|BOЕЦ|Победы|Бои. Без источника — встроенная частичная статистика и эвристики." }); addView(field) }
+                  AlertDialog.Builder(this).setTitle("Статистика").setView(body).setNegativeButton("Закрыть",null).setNeutralButton("Импорт файла") { _,_-> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="*/*"; addCategory(Intent.CATEGORY_OPENABLE) },106) }.setPositiveButton("Сохранить / обновить") { _,_->
+                      val url=field.text.toString().trim(); Prefs.get(this).edit().putString("stats_url",url).apply(); if(url.isNotBlank()) refreshStats(url,true) else result.text="Автообновление отключено"
+                  }.show()
+              }
+              private fun showReview(uri:Uri,review:RecordedReview) {
+                  val labels=review.frames.map { f ->
+                      val o=f.observation; val stamp=String.format(java.util.Locale.ROOT,"%02d:%02d",f.ms/60000,(f.ms/1000)%60)
+                      "$stamp • ${o.phase} • ${o.map ?: "?"} • ${o.timer?.let { "$it с" } ?: "?"}"
+                  }.toTypedArray()
+                  AlertDialog.Builder(this).setTitle("Запись: кадры через ${review.interval/1000.0} с (приблизительно)").setItems(labels) { _,which -> inspectRecorded(uri,review.frames[which]) }.setNegativeButton("Закрыть",null).show()
+              }
+              private fun reviewVideo(uri: Uri) {
+                  lastReview=null; carried=emptySet(); carriedAt=-1; carriedKey=null
+                  result.text="Анализ записи…"
+                  worker.execute {
+                      try {
+                          val review=RecordingReview.scan(this,uri) { i,n -> runOnUiThread { if(!isDestroyed) result.text="Кадр $i / $n" } }
+                          runOnUiThread { if(!isDestroyed && !isFinishing) {
+                              result.text="Запись: найдено кадров драфта ${review.frames.size}"
+                              if(review.frames.isEmpty()) { result.text="Кадры драфта не найдены. Проверь формат записи и длину фрагмента." }
+                              else {
+                                  lastReview=uri to review; showReview(uri,review)
+                              }
+                          } }
+                      } catch(e:Throwable) { runOnUiThread { if(!isDestroyed) result.text="Ошибка записи: ${e.message}" } }
+                  }
+              }
+              private fun inspectRecorded(uri:Uri, frame:RecordedFrame) {
+                  if(frame.observation.phase !in listOf(Phase.PICK,Phase.BAN)) { result.text="Этот кадр не является фазой выбора или банов."; return }
+                  result.text="Проверяю портреты кадра…"
+                  worker.execute {
+                      try {
+                          val b=RecordingReview.readFrame(this,uri,frame.ms)
+                          try {
+                              val lab=PortraitLab(this)
+                              val state=DraftRules.state(frame.observation,Prefs.roster(this),Prefs.type(this))
+                              val matches=lab.scan(b)
+                              runOnUiThread { if(!isDestroyed && !isFinishing) { result.text="Кадр записи проверен"; lab.show(this,matches,state,if(frame.ms>carriedAt && carriedKey==(state.mode to state.map) && state.mode!=null && state.map!=null && state.phase==Phase.PICK) carried else emptySet()) { names -> carried=names; carriedAt=frame.ms; carriedKey=state.mode to state.map } } else matches.forEach { it.thumbnail.recycle() } }
+                          } finally { b.recycle() }
+                      } catch(e:Throwable) { runOnUiThread { if(!isDestroyed) result.text="Ошибка кадра: ${e.message}" } }
+                  }
+              }
               override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
                   super.onActivityResult(requestCode,resultCode,data)
                   if(resultCode!=RESULT_OK || data==null) return
+                  if(requestCode==105) data.data?.let { reviewVideo(it) }
+                  if(requestCode==106) data.data?.let { uri ->
+                      worker.execute { try { val raw=contentResolver.openInputStream(uri)?.use { StatsStorage.read(it) } ?: error("Файл недоступен"); val f=StatsStorage.save(this,raw); runOnUiThread { if(!isDestroyed) result.text="Импортировано ${f.rows.size} строк, ${f.date}" } } catch(e:Exception) { runOnUiThread { if(!isDestroyed) result.text="Ошибка импорта: ${e.message}" } } }
+                  }
                   if(requestCode==100) startForegroundService(Intent(this,OverlayService::class.java).putExtra("resultCode",resultCode).putExtra("captureData",data))
                   if(requestCode==103 || requestCode==104) data.data?.let { uri ->
                       val p=Prefs.get(this)
                       try {
                           if(requestCode==103) {
                               val backup=org.json.JSONObject().put("version",1)
-                              for(k in listOf("profile_json","profile_tag","profile_input","permanent","seasonal","maps","type","portrait_samples_v1")) p.getString(k,null)?.let { backup.put(k,it) }
+                              for(k in listOf("profile_json","profile_tag","profile_input","permanent","seasonal","maps","type","portrait_samples_v1","ranked_feed_v1","stats_url")) p.getString(k,null)?.let { backup.put(k,it) }
                               backup.put("profile_time",p.getLong("profile_time",0L)).put("own_slot",p.getInt("own_slot",-1))
                               contentResolver.openOutputStream(uri,"wt")?.use { it.write(backup.toString().toByteArray(Charsets.UTF_8)) } ?: error("Не удалось записать копию")
                               result.text="Ростер сохранён в файл (без ключа API)"
@@ -2758,11 +3228,16 @@ jobs:
                               require(backup.optInt("version")==1) { "Неизвестный формат копии" }
                               val raw=backup.optString("profile_json", "")
                               val profile=if(raw.isNotBlank()) PlayerApi.parse(raw) else null
+                              val statRaw=backup.optString("ranked_feed_v1", "")
+                              if(statRaw.isNotBlank()) StatsFeed.parse(statRaw)
                               val edit=p.edit()
                               for(k in listOf("profile_json","profile_tag","profile_input","permanent","seasonal","maps","type","portrait_samples_v1")) edit.remove(k)
                               for(k in listOf("permanent","seasonal","maps","type","portrait_samples_v1")) if(backup.has(k)) edit.putString(k,backup.getString(k))
                               if(profile!=null) edit.putString("profile_json",raw).putString("profile_tag",profile.tag).putString("profile_input",profile.tag)
                               edit.putLong("profile_time",backup.optLong("profile_time",0L)).putInt("own_slot",backup.optInt("own_slot",-1).coerceIn(-1,2)).apply()
+                              if(statRaw.isNotBlank()) p.edit().putString("ranked_feed_v1",statRaw).apply()
+                              StatsStorage.load(this)
+                              if(backup.has("stats_url")) p.edit().putString("stats_url",backup.getString("stats_url")).apply()
                               refreshCount(); result.text="Ростер восстановлен из файла"
                           }
                       } catch(e: Exception) { result.text="Ошибка копии: ${e.message}" }
@@ -2958,7 +3433,21 @@ jobs:
           EOF
       - name: Build
         run: gradle assembleDebug
+      - name: Verify APK certificate
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER=$(find "${ANDROID_HOME:?}/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs "$APK" > signing-report.txt
+          expected=$(keytool -exportcert -alias draft -keystore "$HOME/.android/draft-permanent.p12" -storetype PKCS12 -storepass:env DRAFT_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signing-report.txt | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+          test -n "$actual" && test "$expected" = "$actual"
+          printf 'APK 1.1.0 — verified signing certificate SHA-256: %s\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p dist
+          cp "$APK" dist/DraftHelper-1.1.0.apk
+          cp signing-report.txt dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: DraftHelper-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: DraftHelper-1.1.0
+          path: dist/
