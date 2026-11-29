@@ -16,34 +16,26 @@ jobs:
           gradle-version: '8.7'
       - name: Generate project
         run: |
-          mkdir -p app/src/main/java/com/draft/helper
-          mkdir -p app/src/main/assets/tessdata
+          set -euo pipefail
+          mkdir -p app/src/main/java/com/draft/helper app/src/main/assets/tessdata
           curl -fL --retry 3 https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata -o app/src/main/assets/tessdata/rus.traineddata
-
           cat > settings.gradle.kts <<'EOF'
-          pluginManagement {
-            repositories { google(); mavenCentral(); gradlePluginPortal() }
-          }
-          dependencyResolutionManagement {
-            repositories { google(); mavenCentral(); maven("https://jitpack.io") }
-          }
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven("https://jitpack.io") } }
           rootProject.name = "DraftHelper"
           include(":app")
           EOF
-
           cat > build.gradle.kts <<'EOF'
           plugins {
             id("com.android.application") version "8.5.2" apply false
             id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
           EOF
-
           cat > gradle.properties <<'EOF'
           android.useAndroidX=true
           android.enableJetifier=true
           org.gradle.jvmargs=-Xmx2g
           EOF
-
           cat > app/build.gradle.kts <<'EOF'
           plugins {
             id("com.android.application")
@@ -56,8 +48,8 @@ jobs:
               applicationId = "com.draft.helper"
               minSdk = 26
               targetSdk = 34
-              versionCode = 6
-              versionName = "0.4.2"
+              versionCode = 8
+              versionName = "0.5.0"
             }
             compileOptions {
               sourceCompatibility = JavaVersion.VERSION_17
@@ -69,573 +61,411 @@ jobs:
             implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")
           }
           EOF
-
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-            <application android:label="Draft Helper"
-              android:theme="@android:style/Theme.Material.NoActionBar">
+            <application android:label="Draft Helper" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
-              <service android:name=".OverlayService"
-                android:exported="false"
-                android:foregroundServiceType="mediaProjection"/>
+              <service android:name=".OverlayService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
             </application>
           </manifest>
           EOF
+          cat > app/src/main/java/com/draft/helper/DraftState.kt <<'EOF'
+          package com.draft.helper
 
+          import java.util.Locale
+
+          enum class DraftType { ALL_PICK, BAN_ALL_PICK, BAN_TURN_PICK, UNKNOWN }
+          enum class Phase { MAP_REVEAL, BAN, PICK, FINAL_PREPARATION, IN_MATCH, UNKNOWN }
+          enum class SlotState { EMPTY, HOVER, CONFIRMED, UNKNOWN }
+          data class Slot(val brawlerId: String? = null, val state: SlotState = SlotState.UNKNOWN)
+          data class Roster(val permanent: Set<String> = emptySet(), val seasonal: Set<String> = emptySet()) {
+              val available: Set<String> get() = permanent + seasonal
+          }
+          data class Observation(val phase: Phase, val mode: String?, val map: String?, val myTurn: Boolean?, val timer: Int?, val raw: String)
+          data class DraftState(
+              val type: DraftType = DraftType.UNKNOWN,
+              val phase: Phase = Phase.UNKNOWN,
+              val mode: String? = null, val map: String? = null,
+              val myTurn: Boolean? = null, val timer: Int? = null,
+              val roster: Roster = Roster(),
+              val bans: Set<String> = emptySet(),
+              val allies: List<Slot> = List(3) { Slot() },
+              val enemies: List<Slot> = List(3) { Slot() }
+          )
+          object DraftRules {
+              val modes = listOf("ЗАХВАТ КРИСТАЛЛОВ", "БРОУЛБОЛ", "ГОРЯЧАЯ ЗОНА", "НОКАУТ", "ОГРАБЛЕНИЕ", "НАГРАДА ЗА ПОИМКУ", "ЗАЧИСТКА")
+              fun key(s: String) = s.uppercase(Locale.ROOT).replace('Ё','Е').filter { it in 'А'..'Я' || it in 'A'..'Z' || it.isDigit() }
+              fun roster(s: String): Set<String> = s.split(',', ';', '\n').map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+              fun mapCatalog(s: String): Map<String, List<String>> = s.lineSequence().mapNotNull { line ->
+                  val p = line.split('|', limit = 2).map { it.trim() }
+                  if (p.size == 2 && p.all { it.isNotEmpty() }) p[0].uppercase(Locale.ROOT) to p[1] else null
+              }.groupBy({it.first}, {it.second})
+              fun parse(phaseText: String, modeText: String, mapText: String, timerText: String, catalog: Map<String,List<String>>): Observation {
+                  val p = key(phaseText)
+                  val m = key(modeText)
+                  val mode = modes.firstOrNull { m == key(it) }
+                  val map = mode?.let { catalog[it] }?.firstOrNull { key(it) == key(mapText) }
+                  val phase = when {
+                      p.contains("ПОДГОТОВК") -> Phase.FINAL_PREPARATION
+                      p.contains("ЗАПРЕЩ") || p.contains("ЗАПРЕТ") || p.contains("БАНИТ") -> Phase.BAN
+                      p.contains("ВЫБИР") || p.contains("ВЫБОР") -> Phase.PICK
+                      else -> Phase.UNKNOWN
+                  }
+                  val own = when {
+                      p.contains("ТВОЯОЧЕРЕДЬ") && phase in listOf(Phase.BAN, Phase.PICK) -> true
+                      p.contains("ОЧЕРЕДЬПРОТИВНИКА") || p.contains("ОЧЕРЕДЬСОЮЗНИКА") -> false
+                      else -> null
+                  }
+                  val timer = Regex("^\\s*(\\d{1,2})\\s*[сcСC.]?\\s*\\.?\\s*$").matchEntire(timerText.trim())?.groupValues?.get(1)?.toIntOrNull()
+                  return Observation(phase,mode,map,own,timer,"Фаза: $phaseText\nРежим: $modeText\nКарта: $mapText\nТаймер: $timerText")
+              }
+              // Unknown observations do not fabricate turns, maps or completed actions.
+              fun state(o: Observation, roster: Roster, type: DraftType = DraftType.UNKNOWN): DraftState =
+                  DraftState(type = if(type == DraftType.ALL_PICK && o.phase == Phase.BAN) DraftType.UNKNOWN else type,
+                      phase=o.phase, mode=o.mode,map=o.map,myTurn=o.myTurn,timer=o.timer,roster=roster)
+              fun heading(s: DraftState): String = when {
+                  s.phase == Phase.UNKNOWN -> "ОЖИДАНИЕ"
+                  s.phase == Phase.FINAL_PREPARATION -> "ПОДГОТОВКА"
+                  s.mode == null -> "НЕ ОПРЕДЕЛЁН РЕЖИМ"
+                  s.map == null -> "НЕ ОПРЕДЕЛЕНА КАРТА"
+                  s.phase == Phase.BAN && s.myTurn == true -> "ТВОЯ ОЧЕРЕДЬ БАНИТЬ"
+                  s.phase == Phase.BAN -> "ФАЗА БАНОВ"
+                  s.phase == Phase.PICK && s.myTurn == true -> "ТВОЙ ХОД"
+                  s.phase == Phase.PICK && s.myTurn == false -> "ОЖИДАНИЕ"
+                  s.phase == Phase.PICK -> "ФАЗА ВЫБОРА"
+                  else -> "ОЖИДАНИЕ"
+              }
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/Prefs.kt <<'EOF'
+          package com.draft.helper
+          import android.content.Context
+          object Prefs {
+              const val DEFAULT_MAPS = "ЗАХВАТ КРИСТАЛЛОВ|Подрыв"
+              fun get(c: Context) = c.getSharedPreferences("draft_training",Context.MODE_PRIVATE)
+              fun roster(c: Context): Roster { val p=get(c); return Roster(DraftRules.roster(p.getString("permanent", "") ?: ""),DraftRules.roster(p.getString("seasonal", "") ?: "")) }
+              fun maps(c: Context) = DraftRules.mapCatalog(get(c).getString("maps",DEFAULT_MAPS) ?: DEFAULT_MAPS)
+              fun type(c: Context): DraftType = runCatching { DraftType.valueOf(get(c).getString("type","UNKNOWN") ?: "UNKNOWN") }.getOrDefault(DraftType.UNKNOWN)
+              fun diagnostic(c: Context, s: DraftState, o: Observation): String = if (!get(c).getBoolean("diag",false)) "" else
+                  "Карта: ${s.map ?: "?"}\nРежим: ${s.mode ?: "?"}\nТаймер: ${s.timer ?: "?"}\nМой ход: ${s.myTurn ?: "?"}\nФормат (ручной): ${s.type}\nРостер: ${s.roster.available.size}\n${o.raw}"
+          }
+          EOF
+          cat > app/src/main/java/com/draft/helper/ScreenOcr.kt <<'EOF'
+          package com.draft.helper
+
+          import android.content.Context
+          import android.graphics.Bitmap
+          import android.graphics.Color
+          import com.googlecode.tesseract.android.TessBaseAPI
+          import java.io.File
+
+          class ScreenOcr(context: Context) {
+              companion object { private val modelLock = Any() }
+              private val api = TessBaseAPI()
+              init {
+                  try {
+                      val dir = File(context.filesDir, "tessdata").apply { mkdirs() }
+                      val model = File(dir, "rus.traineddata")
+                      synchronized(modelLock) { if (!model.exists()) {
+                          val tmp = File(dir, "rus.tmp")
+                          context.assets.open("tessdata/rus.traineddata").use { input ->
+                              tmp.outputStream().use { input.copyTo(it) }
+                          }
+                          check(tmp.renameTo(model)) { "Не удалось сохранить модель" }
+                      }
+                      }
+                      check(api.init(context.filesDir.absolutePath, "rus", 1)) { "Не удалось загрузить OCR" }
+                      api.setPageSegMode(7)
+                  } catch (e: Throwable) { try { api.recycle() } catch (_: Throwable) {}; throw e }
+              }
+              // Coordinates are normalized against the original landscape screenshot.
+              private fun region(header: Bitmap, w: Int, h: Int, left: Float, top: Float, right: Float, bottom: Float): String {
+                  val x1 = (w*left).toInt().coerceIn(0, header.width-1)
+                  val y1 = (h*top).toInt().coerceIn(0, header.height-1)
+                  val x2 = (w*right).toInt().coerceIn(x1+1, header.width)
+                  val y2 = (h*bottom).toInt().coerceIn(y1+1, header.height)
+                  val crop = Bitmap.createBitmap(header,x1,y1,x2-x1,y2-y1)
+                  val scaled = Bitmap.createScaledBitmap(crop,crop.width*3,crop.height*3,true)
+                  val pad = 12
+                  val out = Bitmap.createBitmap(scaled.width+pad*2,scaled.height+pad*2,Bitmap.Config.ARGB_8888)
+                  try {
+                      val sw = scaled.width; val sh = scaled.height
+                      val pixels = IntArray(sw*sh)
+                      scaled.getPixels(pixels,0,sw,0,0,sw,sh)
+                      for (i in pixels.indices) {
+                          val c = pixels[i]; val r = Color.red(c); val g = Color.green(c); val b = Color.blue(c)
+                          // White letters and yellow letters; suppress purple panel/background.
+                          val bright = (r >= 165 && g >= 165 && b >= 165) || (r >= 195 && g >= 155 && b <= 145)
+                          pixels[i] = if(bright) Color.BLACK else Color.WHITE
+                      }
+                      out.eraseColor(Color.WHITE)
+                      out.setPixels(pixels,0,sw,pad,pad,sw,sh)
+                      api.setImage(out)
+                      return (api.getUTF8Text() ?: "").trim()
+                  } finally {
+                      out.recycle(); if(scaled !== crop) scaled.recycle(); if(crop !== header) crop.recycle()
+                  }
+              }
+              fun read(header: Bitmap, w: Int, h: Int, catalog: Map<String,List<String>>): Observation {
+                  if(w <= h) return DraftRules.parse("","","","",catalog)
+                  val phase = region(header,w,h,.035f,.023f,.276f,.093f)
+                  val mode = region(header,w,h,.402f,.012f,.544f,.052f)
+                  val map = region(header,w,h,.402f,.059f,.550f,.103f)
+                  val timer = region(header,w,h,.300f,.024f,.347f,.096f)
+                  return DraftRules.parse(phase,mode,map,timer,catalog)
+              }
+              fun close() { api.recycle() }
+          }
+          EOF
           cat > app/src/main/java/com/draft/helper/MainActivity.kt <<'EOF'
           package com.draft.helper
 
           import android.app.Activity
+          import android.app.AlertDialog
           import android.content.Intent
+          import android.graphics.BitmapFactory
+          import android.graphics.Color
           import android.media.projection.MediaProjectionManager
           import android.net.Uri
           import android.os.Build
           import android.os.Bundle
           import android.provider.Settings
-          import android.widget.Button
-          import android.widget.LinearLayout
-          import android.widget.TextView
-          import android.widget.Toast
+          import android.widget.*
+          import java.util.concurrent.Executors
 
           class MainActivity : Activity() {
-            override fun onCreate(savedInstanceState: Bundle?) {
-              super.onCreate(savedInstanceState)
-
-              val root = LinearLayout(this)
-              root.orientation = LinearLayout.VERTICAL
-              root.setPadding(48, 200, 48, 48)
-
-              val t = TextView(this)
-              t.text = "Draft Helper v0.4.2"
-              t.textSize = 22f
-              root.addView(t)
-
-              val b1 = Button(this)
-              b1.text = "1. Разрешить поверх других окон"
-              b1.setOnClickListener {
-                startActivity(Intent(
-                  Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                  Uri.parse("package:" + packageName)
-                ))
+              private val worker = Executors.newSingleThreadExecutor()
+              private lateinit var result: TextView
+              private lateinit var count: TextView
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(32,40,32,40) }
+                  val scroll=ScrollView(this).apply { addView(root) }
+                  fun button(text: String, action: () -> Unit) { root.addView(Button(this).apply { this.text=text; setOnClickListener { action() } }) }
+                  root.addView(TextView(this).apply { text="Draft Helper v0.5.0"; textSize=24f })
+                  root.addView(TextView(this).apply { text="Тренировка на сохранённых скриншотах. Не включай помощник в рейтинговом матче без разрешения Supercell."; textSize=14f })
+                  button("1. Разрешить поверх других окон") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+packageName))) }
+                  button("2. Захват экрана для теста OCR") {
+                      if(!Settings.canDrawOverlays(this)) Toast.makeText(this,"Сначала разрешение 1",Toast.LENGTH_SHORT).show()
+                      else { stopService(Intent(this,OverlayService::class.java)); startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(),100) }
+                  }
+                  button("3. Остановить захват") { stopService(Intent(this,OverlayService::class.java)) }
+                  button("Открыть сохранённый скриншот") {
+                      stopService(Intent(this,OverlayService::class.java))
+                      startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(Intent.CATEGORY_OPENABLE) },101)
+                  }
+                  count=TextView(this); root.addView(count); refreshCount()
+                  button("Мои бойцы / сезонные") { rosterDialog() }
+                  button("Список карт") { mapsDialog() }
+                  val spinner=Spinner(this)
+                  spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Формат неизвестен","Одновременно без банов","Баны + одновременно","Баны + по очереди"))
+                  // Display order follows the labels, not enum ordinals.
+                  val order=listOf(DraftType.UNKNOWN,DraftType.ALL_PICK,DraftType.BAN_ALL_PICK,DraftType.BAN_TURN_PICK)
+                  spinner.setSelection(order.indexOf(Prefs.type(this)).coerceAtLeast(0))
+                  spinner.onItemSelectedListener=object: AdapterView.OnItemSelectedListener {
+                      override fun onNothingSelected(parent: AdapterView<*>?) {}
+                      override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { Prefs.get(this@MainActivity).edit().putString("type",order[position].name).apply() }
+                  }
+                  root.addView(TextView(this).apply { text="Формат для тренировки (вручную)" }); root.addView(spinner)
+                  root.addView(Switch(this).apply { text="Диагностика OCR"; isChecked=Prefs.get(this@MainActivity).getBoolean("diag",false); setOnCheckedChangeListener { _, checked -> Prefs.get(this@MainActivity).edit().putBoolean("diag",checked).apply() } })
+                  result=TextView(this).apply { text="ОЖИДАНИЕ"; textSize=18f }; root.addView(result)
+                  setContentView(scroll)
+                  if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),1)
               }
-              root.addView(b1)
-
-              val b2 = Button(this)
-              b2.text = "2. Запустить распознавание"
-              b2.setOnClickListener {
-                if (!Settings.canDrawOverlays(this)) {
-                  Toast.makeText(this, "Сначала дай разрешение", Toast.LENGTH_LONG).show()
-                } else {
-                  stopService(Intent(this, OverlayService::class.java))
-                  val manager = getSystemService(MediaProjectionManager::class.java)
-                  startActivityForResult(manager.createScreenCaptureIntent(), 100)
-                }
+              private fun refreshCount() { val r=Prefs.roster(this); count.text="Список бойцов: ${r.available.size} (временных: ${r.seasonal.size})" }
+              private fun rosterDialog() {
+                  val p=Prefs.get(this); val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,8) }
+                  val a=EditText(this).apply { hint="Постоянные бойцы через запятую"; setText(p.getString("permanent","")) }
+                  val b=EditText(this).apply { hint="Временные бойцы через запятую"; setText(p.getString("seasonal","")) }
+                  box.addView(a); box.addView(b)
+                  AlertDialog.Builder(this).setTitle("Укажи доступных бойцов 11 силы").setView(box).setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_-> p.edit().putString("permanent",a.text.toString()).putString("seasonal",b.text.toString()).apply(); refreshCount() }.show()
               }
-              root.addView(b2)
-
-              val b3 = Button(this)
-              b3.text = "3. Остановить"
-              b3.setOnClickListener {
-                stopService(Intent(this, OverlayService::class.java))
+              private fun mapsDialog() {
+                  val p=Prefs.get(this); val a=EditText(this).apply { setText(p.getString("maps",Prefs.DEFAULT_MAPS)); minLines=4 }
+                  AlertDialog.Builder(this).setTitle("Одна карта на строку: РЕЖИМ|Карта").setView(a).setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_-> p.edit().putString("maps",a.text.toString()).apply() }.show()
               }
-              root.addView(b3)
-              setContentView(root)
-
-              if (Build.VERSION.SDK_INT >= 33) {
-                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+              override fun onActivityResult(requestCode: Int,resultCode: Int,data: Intent?) {
+                  super.onActivityResult(requestCode,resultCode,data)
+                  if(resultCode!=RESULT_OK || data==null) return
+                  if(requestCode==100) startForegroundService(Intent(this,OverlayService::class.java).putExtra("resultCode",resultCode).putExtra("captureData",data))
+                  if(requestCode==101) data.data?.let { uri ->
+                      result.text="Распознаю…"
+                      worker.execute {
+                          try {
+                              val bitmap=contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("Не удалось открыть изображение")
+                              try {
+                                  val engine=ScreenOcr(this)
+                                  try {
+                                      val o=engine.read(bitmap,bitmap.width,bitmap.height,Prefs.maps(this))
+                                      val s=DraftRules.state(o,Prefs.roster(this),Prefs.type(this))
+                                      val output=DraftRules.heading(s)+"\n"+Prefs.diagnostic(this,s,o)
+                                      runOnUiThread { if(!isDestroyed) result.text=output.trim() }
+                                  } finally { engine.close() }
+                              } finally { bitmap.recycle() }
+                          } catch(e: Throwable) { runOnUiThread { if(!isDestroyed) result.text="Ошибка OCR: ${e.message}" } }
+                      }
+                  }
               }
-            }
-
-            override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-              super.onActivityResult(requestCode, resultCode, data)
-              if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
-                val service = Intent(this, OverlayService::class.java)
-                service.putExtra("resultCode", resultCode)
-                service.putExtra("captureData", data)
-                startForegroundService(service)
-              }
-            }
+              override fun onDestroy() { worker.shutdown(); super.onDestroy() }
           }
           EOF
-
           cat > app/src/main/java/com/draft/helper/OverlayService.kt <<'EOF'
           package com.draft.helper
 
-          import android.app.Notification
-          import android.app.NotificationChannel
-          import android.app.NotificationManager
-          import android.app.Service
+          import android.app.*
           import android.content.Intent
           import android.content.pm.ServiceInfo
-          import android.graphics.Bitmap
-          import android.graphics.Color
-          import android.graphics.PixelFormat
+          import android.graphics.*
           import android.hardware.display.DisplayManager
           import android.hardware.display.VirtualDisplay
           import android.media.ImageReader
           import android.media.projection.MediaProjection
           import android.media.projection.MediaProjectionManager
-          import android.os.Build
-          import android.os.Handler
-          import android.os.Looper
-          import android.os.IBinder
-          import android.os.SystemClock
+          import android.os.*
           import android.util.DisplayMetrics
-          import android.view.Gravity
-          import android.view.MotionEvent
-          import android.view.View
-          import android.view.WindowManager
-          import android.widget.LinearLayout
-          import android.widget.TextView
-          import android.widget.Toast
-          import com.googlecode.tesseract.android.TessBaseAPI
-          import java.io.File
-          import java.util.Locale
+          import android.view.*
+          import android.widget.*
           import java.util.concurrent.Executors
           import java.util.concurrent.atomic.AtomicBoolean
 
           class OverlayService : Service() {
-
-            private var wm: WindowManager? = null
-            private var overlay: View? = null
-            private var label: TextView? = null
-            private var projection: MediaProjection? = null
-            private var display: VirtualDisplay? = null
-            private var reader: ImageReader? = null
-
-            private val handler = Handler(Looper.getMainLooper())
-            private val worker = Executors.newSingleThreadExecutor()
-            private val busy = AtomicBoolean(false)
-
-            @Volatile private var ready = false
-            @Volatile private var destroyed = false
-
-            private var tess: TessBaseAPI? = null
-            private var frames = 0
-            private var lastFrame = 0L
-            private var captureWidth = 0
-            private var captureHeight = 0
-            private var densityDpi = 0
-
-            override fun onBind(intent: Intent?): IBinder? = null
-
-            private val callback = object : MediaProjection.Callback() {
-              override fun onStop() {
-                stopSelf()
+              private var wm: WindowManager?=null
+              private var overlay: View?=null
+              private var label: TextView?=null
+              private var projection: MediaProjection?=null
+              private var display: VirtualDisplay?=null
+              private var reader: ImageReader?=null
+              private val handler=Handler(Looper.getMainLooper())
+              private val worker=Executors.newSingleThreadExecutor()
+              private val busy=AtomicBoolean(false)
+              @Volatile private var ready=false
+              @Volatile private var destroyed=false
+              private var engine: ScreenOcr?=null
+              private var lastFrame=0L
+              private var captureWidth=0
+              private var captureHeight=0
+              private var densityDpi=0
+              private var generation=0
+              private var previousHeading=""
+              private var stableCount=0
+              override fun onBind(intent: Intent?): IBinder?=null
+              private val callback=object: MediaProjection.Callback() {
+                  override fun onStop() { stopSelf() }
+                  override fun onCapturedContentResize(width: Int,height: Int) {
+                      if(width>0 && height>0 && (width!=captureWidth || height!=captureHeight)) try { resizeCapture(width,height) } catch (_: Exception) { stopSelf() }
+                  }
               }
-
-              override fun onCapturedContentResize(width: Int, height: Int) {
-                if (width > 0 && height > 0 &&
-                    (width != captureWidth || height != captureHeight)) {
+              override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
+                  if(projection!=null) return START_NOT_STICKY
+                  startFg()
+                  val data=if(Build.VERSION.SDK_INT>=33) intent?.getParcelableExtra("captureData",Intent::class.java) else { @Suppress("DEPRECATION") intent?.getParcelableExtra<Intent>("captureData") }
+                  if(data==null) { stopSelf(); return START_NOT_STICKY }
                   try {
-                    resizeCapture(width, height)
-                  } catch (e: Exception) {
-                    stopSelf()
-                  }
-                }
-              }
-            }
-
-            override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-              if (projection != null) return START_NOT_STICKY
-
-              startFg()
-
-              val data = if (Build.VERSION.SDK_INT >= 33) {
-                intent?.getParcelableExtra("captureData", Intent::class.java)
-              } else {
-                @Suppress("DEPRECATION")
-                intent?.getParcelableExtra<Intent>("captureData")
-              }
-
-              if (data == null) {
-                stopSelf()
-                return START_NOT_STICKY
-              }
-
-              try {
-                showOverlay()
-                initOcr()
-
-                val manager = getSystemService(MediaProjectionManager::class.java)
-                projection = manager.getMediaProjection(
-                  intent?.getIntExtra("resultCode", 0) ?: 0,
-                  data
-                )
-
-                projection?.registerCallback(callback, handler)
-                startCapture()
-
-              } catch (e: Exception) {
-                Toast.makeText(this, "Ошибка: " + e.message, Toast.LENGTH_LONG).show()
-                stopSelf()
-              }
-
-              return START_NOT_STICKY
-            }
-
-            private fun initOcr() {
-              worker.execute {
-                try {
-                  val dir = File(filesDir, "tessdata")
-                  dir.mkdirs()
-                  val model = File(dir, "rus.traineddata")
-
-                  assets.open("tessdata/rus.traineddata").use { input ->
-                    model.outputStream().use { output ->
-                      input.copyTo(output)
-                    }
-                  }
-
-                  val api = TessBaseAPI()
-                  tess = api
-
-                  check(api.init(filesDir.absolutePath, "rus", 1)) {
-                    "Не удалось загрузить русский язык"
-                  }
-
-                  api.setPageSegMode(11)
-                  ready = true
-
-                  handler.post {
-                    if (!destroyed) {
-                      label?.text = "OCR готов. Жду экран..."
-                    }
-                  }
-
-                } catch (e: Throwable) {
-                  handler.post {
-                    if (!destroyed) {
-                      label?.text = "Ошибка OCR: ${e.message}"
-                    }
-                  }
-                }
-              }
-            }
-
-            private fun startFg() {
-              val nm = getSystemService(NotificationManager::class.java)
-              nm.createNotificationChannel(
-                NotificationChannel("draft", "Draft Helper", NotificationManager.IMPORTANCE_LOW)
-              )
-
-              val n = Notification.Builder(this, "draft")
-                .setContentTitle("Draft Helper работает")
-                .setContentText("Локальное распознавание экрана")
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setOngoing(true)
-                .build()
-
-              if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-              } else {
-                startForeground(1, n)
-              }
-            }
-
-            private fun makeReader(width: Int, height: Int): ImageReader {
-              val r = ImageReader.newInstance(
-                width, height, PixelFormat.RGBA_8888, 2
-              )
-
-              r.setOnImageAvailableListener({ source ->
-                try {
-                  val image = source.acquireLatestImage()
-
-                  if (image != null) {
-                    try {
-                      val now = SystemClock.elapsedRealtime()
-
-                      if (ready && !destroyed &&
-                          now - lastFrame >= 1000L &&
-                          busy.compareAndSet(false, true)) {
-
-                        lastFrame = now
-
-                        try {
-                          val plane = image.planes[0]
-                          val paddedWidth = plane.rowStride / plane.pixelStride
-                          val cropHeight = (image.height * 0.45f).toInt().coerceAtLeast(1)
-
-                          val raw = Bitmap.createBitmap(
-                            paddedWidth,
-                            cropHeight,
-                            Bitmap.Config.ARGB_8888
-                          )
-
-                          try {
-                            plane.buffer.rewind()
-                            raw.copyPixelsFromBuffer(plane.buffer)
-
-                            val region = Bitmap.createBitmap(
-                              raw, 0, 0, image.width, cropHeight
-                            )
-
-                            val crop = if (region === raw) {
-                              raw.copy(Bitmap.Config.ARGB_8888, false)
-                            } else {
-                              region
-                            }
-
-                            frames++
-                            val frameNumber = frames
-
-                            try {
-                              worker.execute {
-                                recognize(crop, frameNumber)
-                              }
-                            } catch (e: Exception) {
-                              crop.recycle()
-                              busy.set(false)
-                            }
-
-                          } finally {
-                            raw.recycle()
-                          }
-
-                        } catch (e: Exception) {
-                          busy.set(false)
-                          label?.text = "Ошибка кадра: ${e.message}"
-                        }
+                      showOverlay()
+                      worker.execute {
+                          try { engine=ScreenOcr(this); ready=true; handler.post { if(!destroyed) label?.text="ОЖИДАНИЕ" } }
+                          catch(e:Throwable) { handler.post { if(!destroyed) label?.text="Ошибка OCR" } }
                       }
-                    } finally {
-                      image.close()
-                    }
-                  }
-                } catch (e: Exception) {
-                }
-              }, handler)
-
-              return r
-            }
-
-            private fun recognize(bitmap: Bitmap, frameNumber: Int) {
-              val started = SystemClock.elapsedRealtime()
-
-              try {
-                if (destroyed) return
-
-                val api = tess ?: return
-                api.setImage(bitmap)
-                val result = api.getUTF8Text() ?: ""
-
-                val normalized = result
-                  .uppercase(Locale.ROOT)
-                  .replace(Regex("\\s+"), " ")
-                  .trim()
-
-                val phase = when {
-                  normalized.contains("ПОРА ВЫБИРАТЬ") -> "ВЫБОР"
-                  normalized.contains("ВЫБИРАЙ") -> "ВЫБОР?"
-                  normalized.contains("БАН") -> "БАН?"
-                  normalized.contains("ЗАПРЕТ") -> "БАН?"
-                  else -> "Ожидание"
-                }
-
-                val modes = listOf(
-                  "ЗАХВАТ КРИСТАЛЛОВ",
-                  "БРОУЛБОЛ",
-                  "ГОРЯЧАЯ ЗОНА",
-                  "НОКАУТ",
-                  "ОГРАБЛЕНИЕ",
-                  "НАГРАДА ЗА ПОИМКУ",
-                  "ЗАЧИСТКА"
-                )
-
-                val mode = modes.firstOrNull {
-                  normalized.contains(it)
-                } ?: "Не найден"
-
-                val elapsed = SystemClock.elapsedRealtime() - started
-                val preview = normalized.take(160).ifBlank {
-                  "Текст не найден"
-                }
-
-                handler.post {
-                  if (!destroyed) {
-                    label?.text =
-                      "OCR #$frameNumber | ${elapsed}мс\n" +
-                      "Фаза: $phase\n" +
-                      "Режим: $mode\n" +
-                      "Текст: $preview"
-                  }
-                }
-
-              } catch (e: Throwable) {
-                handler.post {
-                  if (!destroyed) {
-                    label?.text = "Ошибка OCR: ${e.message}"
-                  }
-                }
-              } finally {
-                bitmap.recycle()
-                busy.set(false)
+                      projection=getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent?.getIntExtra("resultCode",0) ?: 0,data)
+                      projection?.registerCallback(callback,handler)
+                      startCapture()
+                  } catch(e:Exception) { Toast.makeText(this,"Ошибка захвата: ${e.message}",Toast.LENGTH_LONG).show(); stopSelf() }
+                  return START_NOT_STICKY
               }
-            }
-
-            private fun startCapture() {
-              val metrics = DisplayMetrics()
-              val windowManager = getSystemService(WindowManager::class.java)
-
-              @Suppress("DEPRECATION")
-              windowManager.defaultDisplay.getRealMetrics(metrics)
-
-              captureWidth = metrics.widthPixels
-              captureHeight = metrics.heightPixels
-              densityDpi = metrics.densityDpi
-
-              reader = makeReader(captureWidth, captureHeight)
-
-              display = projection?.createVirtualDisplay(
-                "DraftCapture",
-                captureWidth,
-                captureHeight,
-                densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader?.surface,
-                null,
-                handler
-              )
-
-              check(display != null) {
-                "Не удалось создать захват"
+              private fun startFg() {
+                  val nm=getSystemService(NotificationManager::class.java)
+                  nm.createNotificationChannel(NotificationChannel("draft","Draft Helper",NotificationManager.IMPORTANCE_LOW))
+                  val n=Notification.Builder(this,"draft").setContentTitle("Draft Helper: тест OCR").setContentText("Захват включён").setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build()
+                  if(Build.VERSION.SDK_INT>=29) startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(1,n)
               }
-            }
-
-            private fun resizeCapture(width: Int, height: Int) {
-              val vd = display ?: return
-              val oldReader = reader
-              val newReader = makeReader(width, height)
-
-              vd.setSurface(null)
-              vd.resize(width, height, densityDpi)
-              vd.setSurface(newReader.surface)
-
-              reader = newReader
-              captureWidth = width
-              captureHeight = height
-
-              oldReader?.close()
-            }
-
-            private fun showOverlay() {
-              val d = resources.displayMetrics.density
-              val pad = (10 * d).toInt()
-
-              val row = LinearLayout(this)
-              row.orientation = LinearLayout.HORIZONTAL
-              row.gravity = Gravity.CENTER_VERTICAL
-              row.setBackgroundColor(Color.argb(230, 20, 16, 40))
-              row.setPadding(pad, pad, pad, pad)
-
-              val tv = TextView(this)
-              tv.text = "Загрузка OCR..."
-              tv.setTextColor(Color.WHITE)
-              tv.textSize = 14f
-              tv.maxWidth = (280 * d).toInt()
-              label = tv
-
-              val x = TextView(this)
-              x.text = "   ✕"
-              x.setTextColor(Color.WHITE)
-              x.textSize = 22f
-              x.setOnClickListener { stopSelf() }
-
-              row.addView(tv)
-              row.addView(x)
-
-              val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                  WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT
-              )
-
-              lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-              lp.y = (30 * d).toInt()
-
-              var startX = 0
-              var startY = 0
-              var touchX = 0f
-              var touchY = 0f
-
-              tv.setOnTouchListener { _, e ->
-                when (e.action) {
-                  MotionEvent.ACTION_DOWN -> {
-                    startX = lp.x
-                    startY = lp.y
-                    touchX = e.rawX
-                    touchY = e.rawY
-                    true
-                  }
-                  MotionEvent.ACTION_MOVE -> {
-                    lp.x = startX + (e.rawX - touchX).toInt()
-                    lp.y = startY - (e.rawY - touchY).toInt()
-                    wm?.updateViewLayout(row, lp)
-                    true
-                  }
-                  MotionEvent.ACTION_UP -> true
-                  else -> false
-                }
+              private fun makeReader(w:Int,h:Int):ImageReader {
+                  val r=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2)
+                  r.setOnImageAvailableListener({ source ->
+                      try {
+                          val image=source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                          try {
+                              if(source !== reader || destroyed || !ready || image.width<=image.height) return@setOnImageAvailableListener
+                              val now=SystemClock.elapsedRealtime()
+                              if(now-lastFrame<1000 || !busy.compareAndSet(false,true)) return@setOnImageAvailableListener
+                              lastFrame=now
+                              var header: Bitmap?=null
+                              try {
+                                  val plane=image.planes[0]; val width=image.width; val height=image.height; val g=generation
+                                  val b=Bitmap.createBitmap(plane.rowStride/plane.pixelStride,(height*.12f).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                                  header=b
+                                  plane.buffer.rewind(); b.copyPixelsFromBuffer(plane.buffer)
+                                  worker.execute {
+                                      try {
+                                          if(!destroyed) {
+                                              val o=engine?.read(b,width,height,Prefs.maps(this)) ?: error("OCR не готов")
+                                              val s=DraftRules.state(o,Prefs.roster(this),Prefs.type(this))
+                                              handler.post { if(!destroyed && generation==g) update(s,o) }
+                                          }
+                                      } catch(e:Throwable) { handler.post { if(!destroyed && generation==g) label?.text="Ошибка OCR" } }
+                                      finally { b.recycle(); busy.set(false) }
+                                  }
+                              } catch(e:Throwable) { header?.recycle(); busy.set(false); label?.text="Ошибка захвата" }
+                          } finally { image.close() }
+                      } catch(_:Exception) {}
+                  },handler)
+                  return r
               }
-
-              wm = getSystemService(WindowManager::class.java)
-              wm?.addView(row, lp)
-              overlay = row
-            }
-
-            override fun onDestroy() {
-              destroyed = true
-              ready = false
-
-              handler.removeCallbacksAndMessages(null)
-
-              try { display?.release() } catch (e: Exception) {}
-              display = null
-
-              try { reader?.close() } catch (e: Exception) {}
-              reader = null
-
-              try {
-                projection?.unregisterCallback(callback)
-                projection?.stop()
-              } catch (e: Exception) {}
-
-              projection = null
-
-              worker.execute {
-                try { tess?.recycle() } catch (e: Throwable) {}
-                tess = null
+              private fun update(s:DraftState,o:Observation) {
+                  val heading=DraftRules.heading(s)
+                  if(heading==previousHeading) stableCount++ else { previousHeading=heading; stableCount=1 }
+                  // Clear an old phase immediately when the new observation is uncertain.
+                  val shown=if(stableCount>=2 || s.phase==Phase.UNKNOWN || s.map==null || s.mode==null) heading else "АНАЛИЗИРУЮ…"
+                  val diag=Prefs.diagnostic(this,s,o)
+                  label?.text=if(diag.isBlank()) shown else "$shown\n$diag"
+                  label?.setTextColor(when(s.phase) { Phase.BAN -> Color.rgb(255,120,120); Phase.PICK -> Color.rgb(120,255,170); else -> Color.WHITE })
               }
-
-              worker.shutdown()
-
-              try {
-                overlay?.let { wm?.removeView(it) }
-              } catch (e: Exception) {}
-
-              overlay = null
-              label = null
-              stopForeground(STOP_FOREGROUND_REMOVE)
-              super.onDestroy()
-            }
+              private fun startCapture() {
+                  val metrics=DisplayMetrics()
+                  @Suppress("DEPRECATION")
+                  getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(metrics)
+                  captureWidth=metrics.widthPixels; captureHeight=metrics.heightPixels; densityDpi=metrics.densityDpi
+                  reader=makeReader(captureWidth,captureHeight)
+                  display=projection?.createVirtualDisplay("DraftCapture",captureWidth,captureHeight,densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
+                  check(display!=null)
+              }
+              private fun resizeCapture(w:Int,h:Int) {
+                  val vd=display ?: return; val old=reader; val next=makeReader(w,h)
+                  generation++; previousHeading=""; stableCount=0; label?.text="ОЖИДАНИЕ"
+                  try { vd.setSurface(null); vd.resize(w,h,densityDpi); vd.setSurface(next.surface); reader=next; captureWidth=w; captureHeight=h; old?.close() }
+                  catch(e:Exception) { next.close(); throw e }
+              }
+              private fun showOverlay() {
+                  val d=resources.displayMetrics.density; val pad=(8*d).toInt()
+                  val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(pad,pad,pad,pad); setBackgroundColor(Color.argb(230,20,16,40)) }
+                  val text=TextView(this).apply { this.text="Загрузка…"; textSize=16f; setTextColor(Color.WHITE); maxWidth=(220*d).toInt(); maxLines=8 }
+                  label=text; row.addView(text)
+                  row.addView(TextView(this).apply { this.text="  ✕  "; textSize=20f; setTextColor(Color.WHITE); setOnClickListener { stopSelf() } })
+                  val lp=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT)
+                  lp.gravity=Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; lp.y=(4*d).toInt()
+                  wm=getSystemService(WindowManager::class.java); wm?.addView(row,lp); overlay=row
+              }
+              override fun onDestroy() {
+                  destroyed=true; ready=false; handler.removeCallbacksAndMessages(null)
+                  try { display?.release() } catch(_:Exception) {}; display=null
+                  try { reader?.close() } catch(_:Exception) {}; reader=null
+                  try { projection?.unregisterCallback(callback); projection?.stop() } catch(_:Exception) {}; projection=null
+                  worker.execute { try { engine?.close() } catch(_:Throwable) {}; engine=null }; worker.shutdown()
+                  try { overlay?.let { wm?.removeView(it) } } catch(_:Exception) {}; overlay=null; label=null
+                  stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy()
+              }
           }
           EOF
-
       - name: Build
         run: gradle assembleDebug
-
       - uses: actions/upload-artifact@v4
         with:
           name: DraftHelper-apk
